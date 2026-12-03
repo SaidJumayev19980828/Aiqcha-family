@@ -53,11 +53,10 @@ struct PaperCard: ViewModifier {
     var tape = false
     func body(content: Content) -> some View {
         content
-            .background(color)
+            .background(Rectangle().fill(color).shadow(color: Ink.ink.opacity(0.2), radius: 0, x: 3, y: 4))
             .overlay(alignment: .top) {
                 if tape { Rectangle().fill(Ink.tape.opacity(0.9)).frame(width: 70, height: 20).rotationEffect(.degrees(-4)).offset(x: -70, y: -10) }
             }
-            .shadow(color: Ink.ink.opacity(0.2), radius: 0, x: 3, y: 4)
             .rotationEffect(.degrees(tilt))
     }
 }
