@@ -1,0 +1,28 @@
+name: AiqchaFamily
+options:
+  bundleIdPrefix: com.aiqcha
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  AiqchaFamily:
+    type: application
+    platform: iOS
+    sources:
+      - App
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: AiQcha Family
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        NSLocalNetworkUsageDescription: Приложение связывается с сервером AiQcha в вашей домашней сети.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.aiqcha.parents
+        TARGETED_DEVICE_FAMILY: "1"
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: 2ZSYN4V8JS

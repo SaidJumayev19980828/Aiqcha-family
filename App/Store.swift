@@ -1,0 +1,157 @@
+import SwiftUI
+
+/// Всё состояние приложения: кто ребёнок, настройки конструктора, план недели и отчёт.
+@MainActor
+final class Store: ObservableObject {
+    private static let saved = UserDefaults.standard
+    @Published var server = Store.saved.string(forKey: "server") ?? "http://localhost:8080" { didSet { Self.saved.set(server, forKey: "server") } }
+    @Published var bearId = Store.saved.string(forKey: "bearId") ?? "" { didSet { Self.saved.set(bearId, forKey: "bearId") } }
+    @Published var nickname = Store.saved.string(forKey: "nickname") ?? "" { didSet { Self.saved.set(nickname, forKey: "nickname") } }
+    @Published var lang = Store.saved.string(forKey: "lang") ?? "ru" { didSet { Self.saved.set(lang, forKey: "lang") } }
+
+    @Published var packs: [PackSummary] = []
+    @Published var settings = PlanSettings(packSlug: "numbers", nextPackSlug: nil, dailyMinutes: 30, sessionsPerDay: 2, days: [1, 2, 3, 4, 5, 6], startTimes: nil)
+    @Published var week: WeekView?
+    @Published var report: PlanReport?
+    /// Сервер не ответил: на экране пример, а не настоящие данные.
+    @Published var demo = false
+    @Published var busy = false
+    @Published var message: String?
+
+    var api: API { API(base: server) }
+    var registered: Bool { !bearId.isEmpty }
+    var sessionMinutes: Int { settings.dailyMinutes / max(1, settings.sessionsPerDay) }
+
+    func title(_ ru: String, _ uz: String) -> String { lang == "uz" ? uz : ru }
+
+    func register(nickname: String, birthYear: Int?) async {
+        busy = true; defer { busy = false }
+        do {
+            let made = try await api.createFamily(nickname: nickname, birthYear: birthYear, lang: lang)
+            self.nickname = nickname
+            bearId = made.bearId
+            message = nil
+            await load()
+        } catch {
+            message = "Сервер не отвечает. Проверьте адрес: значок шестерёнки."
+        }
+    }
+
+    /// Пример без сервера — только посмотреть экраны.
+    func enterDemo() {
+        nickname = nickname.isEmpty ? "Амир" : nickname
+        Demo.fill(self)
+    }
+
+    func load() async {
+        guard registered else { return }
+        busy = true; defer { busy = false }
+        do {
+            packs = try await api.packs()
+            do { settings = try await api.settings(bear: bearId) }
+            catch APIError.notFound { settings = try await api.save(settings, bear: bearId) }
+            week = try await api.week(bear: bearId)
+            report = try await api.report(bear: bearId)
+            demo = false
+        } catch {
+            Demo.fill(self)
+        }
+    }
+
+    func saveSettings() async {
+        if demo { return }
+        do {
+            settings = try await api.save(settings, bear: bearId)
+            week = try await api.week(bear: bearId)
+            report = try await api.report(bear: bearId)
+        } catch { message = "Не получилось сохранить: сервер не отвечает." }
+    }
+
+    func edit(block: BlockView, _ action: String) async {
+        if demo { Demo.edit(self, block: block, action); return }
+        do {
+            let changed = try await api.block(block.id, action)
+            replace(changed)
+        } catch { message = "Не получилось изменить блок." }
+    }
+
+    func replace(_ changed: BlockView) {
+        guard var w = week else { return }
+        for d in w.days.indices { for s in w.days[d].sessions.indices {
+            if let b = w.days[d].sessions[s].blocks.firstIndex(where: { $0.id == changed.id }) {
+                w.days[d].sessions[s].blocks[b] = changed
+            }
+        } }
+        week = w
+    }
+
+    func forget() {
+        bearId = ""; week = nil; report = nil; demo = false
+    }
+}
+
+/// Пример для показа без сервера и для картинок в сборке.
+@MainActor
+enum Demo {
+    static func fill(_ s: Store) {
+        s.demo = true
+        s.packs = [
+            PackSummary(slug: "numbers", titleRu: "Цифры", titleUz: "Raqamlar", unitCount: 10, comingSoon: false),
+            PackSummary(slug: "colors", titleRu: "Цвета", titleUz: "Ranglar", unitCount: 0, comingSoon: true),
+            PackSummary(slug: "letters", titleRu: "Буквы", titleUz: "Harflar", unitCount: 0, comingSoon: true),
+            PackSummary(slug: "habits", titleRu: "Полезные привычки", titleUz: "Foydali odatlar", unitCount: 0, comingSoon: true),
+        ]
+        let unit = UnitRef(position: 3, titleRu: "Цифра 3", titleUz: "3 raqami")
+        func block(_ id: String, _ pos: Int, _ kind: String, _ ru: String, _ uz: String) -> BlockView {
+            BlockView(id: id, position: pos, kind: kind, status: "PLANNED", editedByParent: false, returning: false, unit: unit, titleRu: ru, titleUz: uz, alternatives: 3)
+        }
+        var days: [WeekView.Day] = []
+        for i in 0..<7 {
+            let study = i < 6
+            let sessions: [SessionView] = !study ? [] : [
+                SessionView(id: "s\(i)a", date: "day\(i)", slot: 1, startTime: "09:30", plannedMinutes: 15, status: "PLANNED", unit: unit, blocks: [
+                    block("b\(i)1", 0, "WARMUP", "Прыгаем, как зайчик, и считаем до 3", "Quyoncha kabi sakrab, 3 gacha sanaymiz"),
+                    block("b\(i)2", 1, "LESSON", "Цифра 3: считаем яблоки", "3 raqami: olmalarni sanaymiz"),
+                    block("b\(i)3", 2, "GAME", "Найди картинку, где рыбок 3", "3 ta baliqcha bor rasmni top"),
+                ]),
+                SessionView(id: "s\(i)b", date: "day\(i)", slot: 2, startTime: "18:00", plannedMinutes: 15, status: "PLANNED", unit: unit, blocks: [
+                    block("b\(i)4", 0, "WARMUP", "Тянемся к солнышку и считаем до 3", "Quyoshga qarab cho‘zilamiz va 3 gacha sanaymiz"),
+                    block("b\(i)5", 1, "STORY", "Сказка в картинках про цифру 3", "3 raqami haqida rasmli ertak"),
+                    block("b\(i)6", 2, "CHECK", "Сколько тут шариков?", "Bu yerda nechta shar bor?"),
+                ]),
+            ]
+            days.append(.init(date: "day\(i)", weekday: i + 1, studyDay: study, sessions: sessions))
+        }
+        s.week = WeekView(from: "", to: "", days: days)
+        s.report = PlanReport(
+            packSlug: "numbers",
+            units: (1...10).map { n in
+                .init(position: n, titleRu: "Цифра \(n)", titleUz: "\(n) raqami", state: n <= 2 ? "KNOWN" : n == 3 ? "LEARNING" : "AHEAD", correctStreak: n == 3 ? 1 : n <= 2 ? 3 : 0, inPlan: true)
+            },
+            week: .init(total: 12, done: 5, planned: 6, missed: 1),
+            returning: [.init(kind: "STORY", titleRu: "Сказка в картинках про цифру 3", titleUz: "3 raqami haqida rasmli ertak", outcome: "SKIPPED", skippedOn: nil, returnsOn: nil)])
+    }
+
+    static let alternatives: [String: [(String, String)]] = [
+        "WARMUP": [("Прыгаем, как зайчик, и считаем до 3", "Quyoncha kabi sakrab, 3 gacha sanaymiz"), ("Хлопаем над головой и считаем до 3", "Bosh ustida chapak chalib, 3 gacha sanaymiz"), ("Топаем, как медведь, и считаем до 3", "Ayiqcha kabi do‘p-do‘p yuramiz va 3 gacha sanaymiz"), ("Тянемся к солнышку и считаем до 3", "Quyoshga qarab cho‘zilamiz va 3 gacha sanaymiz")],
+        "LESSON": [("Цифра 3: считаем яблоки", "3 raqami: olmalarni sanaymiz"), ("Цифра 3: считаем машинки", "3 raqami: mashinalarni sanaymiz")],
+        "GAME": [("Найди картинку, где рыбок 3", "3 ta baliqcha bor rasmni top"), ("Дай Мишке ягод: 3", "Ayiqchaga 3 ta rezavor ber")],
+        "STORY": [("Сказка в картинках про цифру 3", "3 raqami haqida rasmli ertak"), ("Как Мишка считал звёзды", "Ayiqcha yulduzlarni qanday sanadi")],
+        "CHECK": [("Сколько тут шариков?", "Bu yerda nechta shar bor?"), ("Где цифра 3?", "3 raqami qani?")],
+    ]
+
+    static func edit(_ s: Store, block: BlockView, _ action: String) {
+        var b = block
+        switch action {
+        case "remove": b.status = "REMOVED"
+        case "restore": b.status = "PLANNED"
+        default:
+            let options = alternatives[block.kind] ?? []
+            if let i = options.firstIndex(where: { $0.0 == block.titleRu }) {
+                let next = options[(i + 1) % options.count]
+                b.titleRu = next.0; b.titleUz = next.1
+            } else if let first = options.first { b.titleRu = first.0; b.titleUz = first.1 }
+        }
+        s.replace(b)
+    }
+}
