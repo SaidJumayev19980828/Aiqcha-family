@@ -13,7 +13,7 @@ struct RootView: View {
     }
 }
 
-/// Общая подложка экрана: крафт, заголовок, полоска «это пример».
+/// Общая подложка экрана: белый фон, крупный заголовок, тихая строка «это пример».
 struct Page<Content: View>: View {
     @EnvironmentObject var store: Store
     let title: String
@@ -21,20 +21,20 @@ struct Page<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 10) {
                 if store.demo {
-                    Text("Сервер не отвечает — это пример, изменения не сохраняются.")
-                        .font(.text(13, .semibold)).foregroundStyle(Ink.ink)
-                        .padding(10).frame(maxWidth: .infinity, alignment: .leading).background(Ink.tape)
+                    Label("Пример без сервера, изменения не сохраняются", systemImage: "wifi.slash")
+                        .font(.text(13, .medium)).foregroundStyle(Ink.quiet)
                 }
-                Text(title).font(.hand(32)).foregroundStyle(Ink.ink)
-                if let lead { Text(lead).font(.text(15)).foregroundStyle(Ink.ink) }
+                Text(title).font(.heading()).foregroundStyle(Ink.ink).padding(.top, 4)
+                if let lead { Text(lead).font(.text(16)).foregroundStyle(Ink.quiet) }
                 content
             }
-            .padding(.horizontal, 20).padding(.bottom, 30)
+            .padding(.horizontal, 24).padding(.bottom, 40)
         }
-        .background(Ink.kraft.ignoresSafeArea())
-        .toolbarBackground(Ink.kraft, for: .navigationBar)
+        .scrollIndicators(.hidden)
+        .background(Ink.bg.ignoresSafeArea())
+        .toolbarBackground(Ink.bg, for: .navigationBar)
     }
 }
 
@@ -43,39 +43,36 @@ struct WelcomeScreen: View {
     @State private var name = ""
     @State private var year = Calendar.current.component(.year, from: .now) - 3
     @State private var showServer = false
+    private var thisYear: Int { Calendar.current.component(.year, from: .now) }
+    private var ready: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty && !store.busy }
+
     var body: some View {
-        Page(title: "Тетрадь Мишки", lead: "Расскажите Мишке, с кем он будет заниматься.") {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Как Мишке звать ребёнка").font(.text(13, .semibold))
-                TextField("Имя или прозвище", text: $name)
-                    .font(.hand(22)).padding(12).background(.white).overlay(Rectangle().stroke(Ink.ink, lineWidth: 2))
-                Text("Год рождения").font(.text(13, .semibold))
-                Stepper(value: $year, in: (Calendar.current.component(.year, from: .now) - 7)...Calendar.current.component(.year, from: .now)) {
-                    Text(String(year)).font(.hand(22))
-                }
-                Text("Язык занятий").font(.text(13, .semibold))
-                HStack(spacing: 10) {
-                    Sticker(text: "Русский", on: store.lang == "ru", fill: Ink.honey) { store.lang = "ru" }
-                    Sticker(text: "O‘zbekcha", on: store.lang == "uz", fill: Ink.honey) { store.lang = "uz" }
-                }
+        Page(title: "Знакомство", lead: "Расскажите Мишке, с кем он будет заниматься.") {
+            Caption(text: "Как Мишке звать ребёнка")
+            LineField(placeholder: "Имя или прозвище", text: $name)
+
+            Caption(text: "Год рождения")
+            HStack {
+                Text(String(year)).font(.digit(28)).foregroundStyle(Ink.ink)
+                Spacer()
+                Stepper("", value: $year, in: (thisYear - 7)...thisYear).labelsHidden()
             }
-            .foregroundStyle(Ink.ink).padding(16).paper(tilt: -0.6, tape: true)
 
-            if let message = store.message { Text(message).font(.text(14, .semibold)).foregroundStyle(Ink.red) }
+            Caption(text: "Язык занятий")
+            Segments(items: [("ru", "Русский"), ("uz", "O‘zbekcha")], selected: store.lang) { store.lang = $0 }
 
-            Button {
+            if let message = store.message { Text(message).font(.text(14, .medium)).foregroundStyle(Ink.red).padding(.top, 8) }
+
+            PrimaryButton(title: store.busy ? "Мишка знакомится…" : "Познакомить с Мишкой", enabled: ready) {
                 Task { await store.register(nickname: name.trimmingCharacters(in: .whitespaces), birthYear: year) }
-            } label: {
-                Text(store.busy ? "Мишка знакомится…" : "Познакомить с Мишкой").font(.hand(18)).foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 54).background(Ink.green)
             }
-            .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || store.busy)
-            .opacity(name.trimmingCharacters(in: .whitespaces).isEmpty ? 0.5 : 1)
+            .padding(.top, 32)
 
-            Button("Посмотреть пример без сервера") { store.enterDemo() }
-                .font(.text(14, .bold)).underline().frame(minHeight: 44)
+            Button("Посмотреть пример") { store.enterDemo() }
+                .font(.text(15, .medium)).foregroundStyle(Ink.quiet)
+                .frame(maxWidth: .infinity, minHeight: 44)
         }
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { showServer = true } label: { Image(systemName: "gearshape").accessibilityLabel("Адрес сервера") } } }
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { showServer = true } label: { Image(systemName: "gearshape").foregroundStyle(Ink.quiet).accessibilityLabel("Адрес сервера") } } }
         .sheet(isPresented: $showServer) { ServerSheet() }
     }
 }
@@ -84,27 +81,27 @@ struct ServerSheet: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) var dismiss
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Адрес сервера").font(.hand(26))
-            Text("Пока сервер работает на Маке. Впишите адрес Мака в домашней сети, например http://192.168.1.20:8080. Телефон и Мак должны быть в одной сети Wi‑Fi.").font(.text(14))
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Адрес сервера").font(.heading(26)).foregroundStyle(Ink.ink)
+            Text("Адрес Мака в домашней сети, например http://192.168.1.20:8080. Телефон и Мак должны быть в одной сети Wi‑Fi.")
+                .font(.text(15)).foregroundStyle(Ink.quiet)
             TextField("http://…:8080", text: $store.server)
                 .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                .font(.text(17, .semibold)).padding(12).background(.white).overlay(Rectangle().stroke(Ink.ink, lineWidth: 2))
-            Button { dismiss(); Task { await store.load() } } label: {
-                Text("Готово").font(.hand(18)).foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 50).background(Ink.green)
-            }
+                .font(.text(18, .medium)).padding(.vertical, 10)
+                .overlay(alignment: .bottom) { Rectangle().fill(Ink.line).frame(height: 1) }
+            PrimaryButton(title: "Готово") { dismiss(); Task { await store.load() } }.padding(.top, 12)
             if store.registered {
                 Button("Начать заново с другим ребёнком") { store.forget(); dismiss() }
-                    .font(.text(14, .bold)).underline().frame(minHeight: 44)
+                    .font(.text(15, .medium)).foregroundStyle(Ink.red).frame(maxWidth: .infinity, minHeight: 44)
             }
             Spacer()
         }
-        .foregroundStyle(Ink.ink).padding(20).background(Ink.kraft.ignoresSafeArea())
+        .padding(24).background(Ink.bg.ignoresSafeArea())
         .presentationDetents([.medium])
     }
 }
 
-// MARK: Конструктор 1 — чему учим
+// MARK: Главный — чему и сколько учим
 
 struct BuildScreen: View {
     @EnvironmentObject var store: Store
@@ -113,58 +110,47 @@ struct BuildScreen: View {
     private let dayFull = ["Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"]
 
     var currentPack: PackSummary? { store.packs.first { $0.slug == store.settings.packSlug } }
-    var learning: String {
-        guard let units = store.report?.units else { return "" }
-        let known = units.filter { $0.state == "KNOWN" }.count
-        let now = units.first { $0.state == "LEARNING" }
-        let nowText = now.map { "учит: " + store.title($0.titleRu, $0.titleUz).lowercased() } ?? ""
-        return known == 0 ? nowText : "знает тем: \(known)" + (nowText.isEmpty ? "" : ", " + nowText)
+    var units: [PlanReport.Unit] { store.report?.units.filter { $0.inPlan } ?? [] }
+    var known: Int { units.filter { $0.state == "KNOWN" }.count }
+    var learningNow: String? {
+        units.first { $0.state == "LEARNING" }.map { "Сейчас: " + store.title($0.titleRu, $0.titleUz).lowercased() }
     }
 
     var body: some View {
-        Page(title: "Конструктор Мишки", lead: "Вы выбираете, чему учить. Занятия Мишка строит сам.") {
+        Page(title: store.nickname.isEmpty ? "Мишка" : store.nickname) {
             NavigationLink { PacksScreen() } label: {
-                HStack(spacing: 14) {
-                    PackGlyph(slug: store.settings.packSlug, size: 30)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Сейчас учим").font(.text(13, .semibold))
-                        Text(currentPack.map { store.title($0.titleRu, $0.titleUz) } ?? "Цифры").font(.hand(24))
-                        if !learning.isEmpty { Text(learning).font(.text(13, .semibold)) }
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 14) {
+                        PackGlyph(slug: store.settings.packSlug)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(currentPack.map { store.title($0.titleRu, $0.titleUz) } ?? "Цифры").font(.text(22, .semibold)).foregroundStyle(Ink.ink)
+                            Text(learningNow ?? "Пакет, который учим").font(.text(14)).foregroundStyle(Ink.quiet)
+                        }
+                        Spacer()
+                        Chevron()
                     }
-                    Spacer()
-                    Text("другой пакет").font(.text(13, .bold)).underline()
-                }
-                .foregroundStyle(Ink.ink).padding(16).paper(tilt: -0.8, tape: true)
-            }
-            .padding(.top, 6)
-
-            Text("Сколько в день").font(.hand(20)).foregroundStyle(Ink.ink)
-            HStack(spacing: 10) {
-                ForEach([15, 30, 45], id: \.self) { m in
-                    let on = store.settings.dailyMinutes == m
-                    Button { change { $0.dailyMinutes = m } } label: {
-                        VStack(spacing: 6) { Jar(fill: Double(m) / 45); Text("\(m) мин").font(.hand(17)) }
-                            .foregroundStyle(Ink.ink).frame(maxWidth: .infinity, minHeight: 88)
-                            .background(on ? Ink.paper : Ink.card, in: Cut())
-                            .overlay(Cut().stroke(on ? Ink.ink : .clear, lineWidth: 2.5))
+                    if !units.isEmpty {
+                        Progress(value: Double(known) / Double(units.count))
+                        Text("Знает \(known) из \(units.count) тем").font(.text(13)).foregroundStyle(Ink.quiet)
                     }
-                    .accessibilityAddTraits(on ? .isSelected : [])
                 }
+                .padding(18)
+                .background(Ink.fill, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 14)
+
+            Caption(text: "В день")
+            Segments(items: [15, 30, 45].map { ($0, "\($0) мин") }, selected: store.settings.dailyMinutes) { m in
+                change { $0.dailyMinutes = m }
             }
 
-            HStack(alignment: .firstTextBaseline) {
-                Text("Делим на занятия").font(.hand(20))
-                Spacer()
-                Text("по \(store.sessionMinutes) мин").font(.text(14, .bold))
-            }
-            .foregroundStyle(Ink.ink)
-            HStack(spacing: 10) {
-                ForEach(Array(["одно", "два", "три"].enumerated()), id: \.offset) { i, name in
-                    Sticker(text: name, on: store.settings.sessionsPerDay == i + 1, fill: Ink.honey) { change { $0.sessionsPerDay = i + 1; $0.startTimes = nil } }
-                }
+            Caption(text: "Занятий в день", trailing: "по \(store.sessionMinutes) мин")
+            Segments(items: [(1, "1"), (2, "2"), (3, "3")], selected: store.settings.sessionsPerDay) { n in
+                change { $0.sessionsPerDay = n; $0.startTimes = nil }
             }
 
-            Text("В какие дни").font(.hand(20)).foregroundStyle(Ink.ink)
+            Caption(text: "Дни")
             HStack(spacing: 6) {
                 ForEach(1...7, id: \.self) { d in
                     let on = store.settings.days.contains(d)
@@ -173,31 +159,35 @@ struct BuildScreen: View {
                             if on { if s.days.count > 1 { s.days.removeAll { $0 == d } } } else { s.days = (s.days + [d]).sorted() }
                         }
                     } label: {
-                        Text(dayNames[d - 1]).font(.hand(15)).foregroundStyle(Ink.ink)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(on ? Ink.paper : Ink.card, in: Circle())
-                            .overlay(Circle().stroke(on ? Ink.ink : .clear, lineWidth: 2.5))
+                        Text(dayNames[d - 1]).font(.text(14, .semibold))
+                            .foregroundStyle(on ? .white : Ink.quiet)
+                            .frame(maxWidth: .infinity).frame(height: 44)
+                            .background(on ? Ink.ink : Ink.fill, in: Circle())
                     }
+                    .buttonStyle(.plain)
                     .accessibilityLabel(dayFull[d - 1]).accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
 
-            if let message = store.message { Text(message).font(.text(14, .semibold)).foregroundStyle(Ink.red) }
+            if let message = store.message { Text(message).font(.text(14, .medium)).foregroundStyle(Ink.red).padding(.top, 8) }
 
-            HStack(spacing: 10) {
-                NavigationLink { WeekScreen() } label: {
-                    Text("План на неделю").font(.hand(17)).foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 54).background(Ink.green)
-                }
-                NavigationLink { ReportScreen() } label: {
-                    Text("Что выучили").font(.hand(17)).foregroundStyle(Ink.ink).frame(maxWidth: .infinity, minHeight: 54).background(Ink.paper)
-                }
+            VStack(spacing: 0) {
+                NavigationLink { WeekScreen() } label: { Row(title: "План на неделю", subtitle: weekLine) { Chevron() } }
+                NavigationLink { ReportScreen() } label: { Row(title: "Что выучили", subtitle: reportLine) { Chevron() } }
             }
-            .padding(.top, 8)
+            .buttonStyle(.plain)
+            .padding(.top, 22)
         }
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { showServer = true } label: { Image(systemName: "gearshape").accessibilityLabel("Адрес сервера") } } }
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { showServer = true } label: { Image(systemName: "gearshape").foregroundStyle(Ink.quiet).accessibilityLabel("Адрес сервера") } } }
         .sheet(isPresented: $showServer) { ServerSheet() }
         .refreshable { await store.load() }
     }
+
+    var weekLine: String? {
+        guard let w = store.report?.week else { return nil }
+        return "Занятий: \(w.done) из \(w.total)"
+    }
+    var reportLine: String? { units.isEmpty ? nil : "Знает \(known) из \(units.count)" }
 
     private func change(_ edit: (inout PlanSettings) -> Void) {
         edit(&store.settings)
@@ -208,59 +198,59 @@ struct BuildScreen: View {
 /// Значок пакета: буквы и цифры вместо картинок.
 struct PackGlyph: View {
     let slug: String
-    var size: CGFloat = 30
+    var size: CGFloat = 52
     var body: some View {
         Group {
             switch slug {
-            case "numbers": HStack(spacing: 2) { Text("1").foregroundStyle(Ink.red); Text("2").foregroundStyle(Ink.green); Text("3").foregroundStyle(Ink.ink) }
-            case "colors": HStack(spacing: 3) { ForEach([Ink.red, Ink.honey, Ink.green], id: \.self) { Circle().fill($0).frame(width: size * 0.6, height: size * 0.6) } }
-            case "letters": Text("А Б В").foregroundStyle(Ink.green)
-            default: Text("сам!").foregroundStyle(Ink.ink)
+            case "numbers": Text("123")
+            case "colors": HStack(spacing: 3) { ForEach([Ink.red, Ink.honey, Ink.green], id: \.self) { Circle().fill($0).frame(width: 9, height: 9) } }
+            case "letters": Text("АБВ")
+            default: Image(systemName: "sparkles")
             }
         }
-        .font(.hand(size)).frame(width: 84, alignment: .leading).accessibilityHidden(true)
+        .font(.digit(16)).foregroundStyle(Ink.ink)
+        .frame(width: size, height: size)
+        .background(Ink.bg, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Ink.line, lineWidth: 1))
+        .accessibilityHidden(true)
     }
 }
 
-// MARK: Конструктор 2 — пакеты
+// MARK: Пакеты
 
 struct PacksScreen: View {
     @EnvironmentObject var store: Store
     var body: some View {
-        Page(title: "Пакеты", lead: "Один пакет Мишка учит с ребёнком, остальные ждут своей очереди.") {
+        Page(title: "Пакеты", lead: "Мишка учит один пакет за раз.") {
+            Caption(text: "Учим сейчас")
             ForEach(store.packs.filter { !$0.comingSoon }) { pack in
                 let on = pack.slug == store.settings.packSlug
                 Button { if !on { store.settings.packSlug = pack.slug; Task { await store.saveSettings() } } } label: {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack(spacing: 14) {
-                            PackGlyph(slug: pack.slug, size: 32)
-                            VStack(alignment: .leading) {
-                                Text(store.title(pack.titleRu, pack.titleUz)).font(.hand(26))
-                                Text("тем: \(pack.unitCount)").font(.text(13, .semibold))
+                    HStack(spacing: 14) {
+                        PackGlyph(slug: pack.slug)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(store.title(pack.titleRu, pack.titleUz)).font(.text(18, .semibold)).foregroundStyle(Ink.ink)
+                            if on, let units = store.report?.units.filter({ $0.inPlan }), !units.isEmpty {
+                                let known = units.filter { $0.state == "KNOWN" }.count
+                                Progress(value: Double(known) / Double(units.count))
+                                Text("Знает \(known) из \(units.count) тем").font(.text(13)).foregroundStyle(Ink.quiet)
+                            } else {
+                                Text("Тем: \(pack.unitCount)").font(.text(14)).foregroundStyle(Ink.quiet)
                             }
-                            Spacer()
-                            if on { Text("учим").font(.hand(14)).foregroundStyle(.white).padding(.horizontal, 10).frame(height: 30).background(Ink.green) }
                         }
-                        if on, let units = store.report?.units {
-                            HStack(spacing: 5) {
-                                ForEach(units) { u in
-                                    Text("\(u.position)").font(.hand(13))
-                                        .frame(maxWidth: .infinity, minHeight: 28)
-                                        .background(u.state == "KNOWN" ? Ink.honey : u.state == "LEARNING" ? .white : Ink.card, in: RoundedRectangle(cornerRadius: 8))
-                                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Ink.ink, lineWidth: 2))
-                                        .opacity(u.inPlan ? 1 : 0.4)
-                                }
-                            }
-                            .accessibilityElement().accessibilityLabel("Выучено тем: \(units.filter { $0.state == "KNOWN" }.count) из \(units.count)")
-                        }
+                        Spacer(minLength: 8)
+                        Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 22)).foregroundStyle(on ? Ink.ink : Ink.line)
                     }
-                    .foregroundStyle(Ink.ink).padding(16).paper(tilt: -0.6, tape: true)
-                    .overlay(Rectangle().stroke(on ? Ink.ink : .clear, lineWidth: 2.5).rotationEffect(.degrees(-0.6)))
+                    .padding(.vertical, 14)
+                    .overlay(alignment: .bottom) { Rectangle().fill(Ink.line).frame(height: 1) }
+                    .contentShape(Rectangle())
                 }
-                .padding(.top, 8)
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
             }
 
-            Text("Ждут очереди").font(.hand(20)).foregroundStyle(Ink.ink).padding(.top, 6)
+            Caption(text: "Скоро")
             ForEach(store.packs.filter { $0.comingSoon }) { pack in
                 let next = store.settings.nextPackSlug == pack.slug
                 Button {
@@ -268,26 +258,29 @@ struct PacksScreen: View {
                     Task { await store.saveSettings() }
                 } label: {
                     HStack(spacing: 14) {
-                        PackGlyph(slug: pack.slug, size: 26)
+                        PackGlyph(slug: pack.slug).opacity(0.6)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(store.title(pack.titleRu, pack.titleUz)).font(.hand(22))
-                            Text("готовится").font(.text(13, .semibold))
+                            Text(store.title(pack.titleRu, pack.titleUz)).font(.text(18, .semibold)).foregroundStyle(Ink.ink)
+                            Text(next ? "Следующий" : "Готовится").font(.text(14)).foregroundStyle(next ? Ink.ink : Ink.quiet)
                         }
-                        Spacer()
-                        if next { Text("следующий").font(.text(13, .bold)) }
+                        Spacer(minLength: 8)
+                        Image(systemName: next ? "bookmark.fill" : "bookmark")
+                            .font(.system(size: 18)).foregroundStyle(next ? Ink.ink : Ink.line)
                     }
-                    .foregroundStyle(Ink.ink).padding(14).frame(minHeight: 76)
-                    .background(Ink.card).overlay(Rectangle().stroke(next ? Ink.ink : .clear, lineWidth: 2.5))
+                    .padding(.vertical, 14)
+                    .overlay(alignment: .bottom) { Rectangle().fill(Ink.line).frame(height: 1) }
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
                 .accessibilityAddTraits(next ? .isSelected : [])
             }
-            Text("Отметьте, что учить дальше. Мишка начнёт, когда пакет будет готов и текущий закончится.")
-                .font(.text(13, .semibold)).foregroundStyle(Ink.ink)
+            Text("Отметьте, что учить дальше. Мишка начнёт, когда пакет будет готов.")
+                .font(.text(13)).foregroundStyle(Ink.quiet).padding(.top, 6)
         }
     }
 }
 
-// MARK: Конструктор 3 — план на неделю
+// MARK: План на неделю
 
 struct WeekScreen: View {
     @EnvironmentObject var store: Store
@@ -295,36 +288,46 @@ struct WeekScreen: View {
     private let dayNames = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
 
     var body: some View {
-        Page(title: "Неделя: " + store.nickname) {
+        Page(title: "Неделя") {
             if let week = store.week {
-                HStack(spacing: 6) {
+                HStack(spacing: 4) {
                     ForEach(Array(week.days.enumerated()), id: \.offset) { i, day in
+                        let on = i == picked
+                        let rest = day.sessions.isEmpty
                         Button { picked = i } label: {
-                            VStack(spacing: 2) {
-                                Text(dayNames[(day.weekday - 1) % 7]).font(.hand(15))
-                                Text(day.sessions.first?.unit.map { "\($0.position)" } ?? "–").font(.hand(15))
+                            VStack(spacing: 6) {
+                                Text(dayNames[(day.weekday - 1) % 7]).font(.text(13, .medium)).foregroundStyle(Ink.quiet)
+                                Text(day.sessions.first?.unit.map { "\($0.position)" } ?? "–")
+                                    .font(.digit(17)).foregroundStyle(on ? .white : rest ? Ink.quiet : Ink.ink)
+                                    .frame(width: 40, height: 40)
+                                    .background(on ? Ink.ink : .clear, in: Circle())
                             }
-                            .foregroundStyle(Ink.ink).frame(maxWidth: .infinity, minHeight: 52)
-                            .background(i == picked ? Ink.paper : Ink.card, in: Cut())
-                            .overlay(Cut().stroke(i == picked ? Ink.ink : .clear, lineWidth: 2.5))
+                            .frame(maxWidth: .infinity, minHeight: 64)
                         }
-                        .accessibilityAddTraits(i == picked ? .isSelected : [])
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(on ? .isSelected : [])
                     }
                 }
+                .padding(.top, 10)
+
                 let day = week.days[min(picked, week.days.count - 1)]
                 if day.sessions.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Выходной").font(.hand(24))
-                        Text("В этот день занятий нет. Мишка отдыхает.").font(.text(15))
+                    VStack(spacing: 6) {
+                        Text("Выходной").font(.text(20, .semibold)).foregroundStyle(Ink.ink)
+                        Text("Мишка отдыхает").font(.text(15)).foregroundStyle(Ink.quiet)
                     }
-                    .foregroundStyle(Ink.ink).padding(18).frame(maxWidth: .infinity, alignment: .leading).paper(tilt: -0.6)
-                    .padding(.top, 8)
+                    .frame(maxWidth: .infinity, minHeight: 160)
                 }
                 ForEach(day.sessions) { session in SessionCard(session: session) }
-                Text("План Мишка собрал сам. «Другое» меняет блок на похожий, крестик убирает его из этого дня.")
-                    .font(.text(13, .semibold)).foregroundStyle(Ink.ink)
+                if !day.sessions.isEmpty {
+                    HStack(spacing: 14) {
+                        Label("заменить", systemImage: "arrow.triangle.2.circlepath")
+                        Label("убрать", systemImage: "xmark")
+                    }
+                    .font(.text(13)).foregroundStyle(Ink.quiet).padding(.top, 10)
+                }
             } else {
-                Text("Мишка ещё собирает план…").font(.text(15)).foregroundStyle(Ink.ink)
+                Text("Мишка собирает план…").font(.text(15)).foregroundStyle(Ink.quiet).padding(.top, 20)
             }
         }
         .refreshable { await store.load() }
@@ -345,40 +348,43 @@ struct SessionCard: View {
         }
     }
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack { Text(name).font(.hand(20)); Spacer(); Text(statusText).font(.text(14, .semibold)) }
-                .frame(minHeight: 40)
+        VStack(alignment: .leading, spacing: 0) {
+            Caption(text: name, trailing: statusText)
             ForEach(session.blocks) { block in
                 let gone = block.status == "REMOVED"
-                HStack(spacing: 8) {
+                HStack(spacing: 12) {
+                    Circle().fill(gone ? Ink.line : Ink.kind(block.kind)).frame(width: 8, height: 8)
+                        .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(Ink.kindName(block.kind) + (block.returning ? " · возвращается" : "")).font(.text(12, .semibold))
-                        Text(store.title(block.titleRu, block.titleUz)).font(.hand(16)).strikethrough(gone)
+                        Text(Ink.kindName(block.kind) + (block.returning ? ", возвращается" : ""))
+                            .font(.text(12, .medium)).foregroundStyle(Ink.quiet)
+                        Text(store.title(block.titleRu, block.titleUz)).font(.text(16, .medium))
+                            .foregroundStyle(gone ? Ink.quiet : Ink.ink).strikethrough(gone)
                     }
-                    .opacity(gone ? 0.55 : 1)
                     Spacer(minLength: 0)
                     if !locked {
                         if !gone && block.alternatives > 1 {
-                            Button("другое") { Task { await store.edit(block: block, "swap") } }
-                                .font(.text(13, .bold)).underline().frame(minHeight: 44)
+                            Button { Task { await store.edit(block: block, "swap") } } label: {
+                                Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 15, weight: .medium))
+                                    .foregroundStyle(Ink.ink).frame(width: 40, height: 44)
+                            }
+                            .buttonStyle(.plain).accessibilityLabel("Заменить на похожее")
                         }
                         Button { Task { await store.edit(block: block, gone ? "restore" : "remove") } } label: {
-                            Image(systemName: gone ? "plus" : "xmark").font(.system(size: 15, weight: .heavy)).frame(width: 44, height: 44)
+                            Image(systemName: gone ? "arrow.uturn.backward" : "xmark").font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(Ink.quiet).frame(width: 40, height: 44)
                         }
-                        .accessibilityLabel(gone ? "Вернуть блок" : "Убрать блок")
+                        .buttonStyle(.plain).accessibilityLabel(gone ? "Вернуть блок" : "Убрать блок")
                     }
                 }
-                .padding(.leading, 10).frame(minHeight: 52)
-                .background(gone ? Color.clear : .white)
-                .overlay(alignment: .leading) { Rectangle().fill(gone ? Ink.card : Ink.kind(block.kind)).frame(width: 8) }
+                .padding(.vertical, 8)
+                .overlay(alignment: .bottom) { Rectangle().fill(Ink.line).frame(height: 1) }
             }
         }
-        .foregroundStyle(Ink.ink).padding(12).paper(tilt: session.slot % 2 == 1 ? -0.5 : 0.5)
-        .padding(.top, 6)
     }
 }
 
-// MARK: Конструктор 4 — что выучили
+// MARK: Что выучили
 
 struct ReportScreen: View {
     @EnvironmentObject var store: Store
@@ -387,64 +393,82 @@ struct ReportScreen: View {
     func stateName(_ s: String) -> String { s == "KNOWN" ? "знает" : s == "LEARNING" ? "учит" : "впереди" }
 
     var body: some View {
-        Page(title: "Что выучили: " + store.nickname) {
+        Page(title: "Что выучили") {
             if let report = store.report {
                 let units = report.units.filter { $0.inPlan }
+                let known = units.filter { $0.state == "KNOWN" }.count
                 let current = picked ?? units.first { $0.state == "LEARNING" }?.position ?? units.first?.position
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {
+
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text("\(known)").font(.digit(56)).foregroundStyle(Ink.ink)
+                    Text("из \(units.count) тем").font(.text(17)).foregroundStyle(Ink.quiet)
+                }
+                .padding(.top, 6)
+                Progress(value: units.isEmpty ? 0 : Double(known) / Double(units.count))
+
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 5), spacing: 10) {
                     ForEach(units) { u in
                         let on = u.position == current
-                        let fill = u.state == "KNOWN" ? Ink.honey : u.state == "LEARNING" ? Ink.paper : Ink.card
                         Button { picked = u.position } label: {
-                            VStack(spacing: 4) {
-                                Text("\(u.position)").font(.hand(30))
-                                Text(stateName(u.state)).font(.text(11, .bold))
-                            }
-                            .foregroundStyle(Ink.ink).frame(maxWidth: .infinity, minHeight: 76)
-                            .background(fill, in: Cut()).overlay(Cut().stroke(on ? Ink.ink : .clear, lineWidth: 2.5))
+                            Text("\(u.position)").font(.digit(20))
+                                .foregroundStyle(u.state == "KNOWN" || u.state == "LEARNING" ? Ink.ink : Ink.quiet)
+                                .frame(maxWidth: .infinity).aspectRatio(1, contentMode: .fit)
+                                .background(u.state == "KNOWN" ? Ink.honey : Ink.fill, in: Circle())
+                                .overlay(Circle().stroke(Ink.ink, lineWidth: on ? 2 : u.state == "LEARNING" ? 1 : 0))
                         }
+                        .buttonStyle(.plain)
                         .accessibilityLabel(store.title(u.titleRu, u.titleUz) + ", " + stateName(u.state))
                         .accessibilityAddTraits(on ? .isSelected : [])
                     }
                 }
+                .padding(.top, 22)
+
+                HStack(spacing: 16) {
+                    legend(Ink.honey, "знает", stroke: false)
+                    legend(Ink.fill, "учит", stroke: true)
+                    legend(Ink.fill, "впереди", stroke: false)
+                }
+                .padding(.top, 6)
+
                 if let u = units.first(where: { $0.position == current }) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(store.title(u.titleRu, u.titleUz) + ": " + stateName(u.state)).font(.hand(24))
-                        Text(detail(u)).font(.text(15))
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(store.title(u.titleRu, u.titleUz)).font(.text(20, .semibold)).foregroundStyle(Ink.ink)
+                        Text(detail(u)).font(.text(15)).foregroundStyle(Ink.quiet)
                     }
-                    .foregroundStyle(Ink.ink).padding(16).frame(maxWidth: .infinity, alignment: .leading).paper(tilt: -0.6, tape: true)
-                    .padding(.top, 8)
+                    .padding(.top, 18)
                 }
-                HStack(alignment: .firstTextBaseline) {
-                    Text("За неделю").font(.hand(20)); Spacer()
-                    Text("занятий: \(report.week.done) из \(report.week.total)").font(.text(13, .semibold))
-                }
-                .foregroundStyle(Ink.ink).padding(.top, 6)
-                if report.week.missed > 0 {
-                    Text("пропущено занятий: \(report.week.missed)").font(.text(14, .semibold)).foregroundStyle(Ink.ink)
-                }
+
+                Caption(text: "За неделю")
+                Row(title: "Занятий: \(report.week.done) из \(report.week.total)",
+                    subtitle: report.week.missed > 0 ? "Пропущено: \(report.week.missed)" : nil) { EmptyView() }
+
                 if !report.returning.isEmpty {
-                    Text("Пропустил").font(.hand(20)).foregroundStyle(Ink.ink)
+                    Caption(text: "Вернётся")
                     ForEach(report.returning) { r in
-                        HStack {
-                            Text(Ink.kindName(r.kind) + ": " + store.title(r.titleRu, r.titleUz)).font(.text(14, .semibold))
-                            Spacer()
-                            Text(r.returnsOn.map { "вернётся " + shortDate($0) } ?? "вернётся позже").font(.text(13, .bold))
+                        Row(title: store.title(r.titleRu, r.titleUz), subtitle: Ink.kindName(r.kind)) {
+                            Text(r.returnsOn.map { shortDate($0) } ?? "позже").font(.text(14)).foregroundStyle(Ink.quiet)
                         }
-                        .foregroundStyle(Ink.ink).padding(.horizontal, 12).frame(minHeight: 44).background(Ink.card)
                     }
                 }
             } else {
-                Text("Пока нечего показать: занятий ещё не было.").font(.text(15)).foregroundStyle(Ink.ink)
+                Text("Пока нечего показать: занятий ещё не было.").font(.text(15)).foregroundStyle(Ink.quiet).padding(.top, 20)
             }
         }
         .refreshable { await store.load() }
     }
 
+    func legend(_ color: Color, _ text: String, stroke: Bool) -> some View {
+        HStack(spacing: 6) {
+            Circle().fill(color).frame(width: 10, height: 10).overlay(Circle().stroke(Ink.ink, lineWidth: stroke ? 1 : 0))
+            Text(text)
+        }
+        .font(.text(13)).foregroundStyle(Ink.quiet)
+    }
+
     func detail(_ u: PlanReport.Unit) -> String {
         switch u.state {
-        case "KNOWN": "Три проверки подряд прошли верно. Мишка иногда повторяет эту тему в игре."
-        case "LEARNING": "Верных проверок подряд: \(u.correctStreak) из 3. Когда будет три, Мишка перейдёт к следующей теме."
+        case "KNOWN": "Три проверки подряд верно. Мишка иногда повторяет эту тему в игре."
+        case "LEARNING": "Верных проверок подряд: \(u.correctStreak) из 3. После трёх Мишка перейдёт к следующей теме."
         default: "Начнём, когда предыдущая тема станет увереннее."
         }
     }

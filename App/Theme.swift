@@ -1,16 +1,16 @@
 import SwiftUI
 
-/// Стиль «тетрадь Мишки»: крафт-бумага, вырезанные листки, чернила.
+/// Минимальный стиль: белый фон, один тёмный цвет для выбора, мёд только для прогресса.
 enum Ink {
-    static let kraft = Color(red: 0.79, green: 0.64, blue: 0.42)   // фон
-    static let paper = Color(red: 0.98, green: 0.96, blue: 0.92)   // светлый листок
-    static let card = Color(red: 0.89, green: 0.81, blue: 0.65)    // приглушённый листок
-    static let ink = Color(red: 0.17, green: 0.11, blue: 0.07)
-    static let honey = Color(red: 0.95, green: 0.69, blue: 0.12)
-    static let green = Color(red: 0.18, green: 0.42, blue: 0.25)
-    static let red = Color(red: 0.76, green: 0.23, blue: 0.15)
-    static let blue = Color(red: 0.24, green: 0.50, blue: 0.72)
-    static let tape = Color(red: 0.94, green: 0.89, blue: 0.75)
+    static let bg = Color.white
+    static let ink = Color(red: 0.11, green: 0.11, blue: 0.12)       // текст и выбранное
+    static let quiet = Color(red: 0.54, green: 0.54, blue: 0.56)     // подписи
+    static let fill = Color(red: 0.955, green: 0.955, blue: 0.965)   // невыбранное
+    static let line = Color(red: 0.90, green: 0.90, blue: 0.92)      // тонкие линии
+    static let honey = Color(red: 0.96, green: 0.70, blue: 0.0)      // прогресс
+    static let green = Color(red: 0.24, green: 0.60, blue: 0.37)
+    static let red = Color(red: 0.90, green: 0.33, blue: 0.24)
+    static let blue = Color(red: 0.24, green: 0.49, blue: 0.79)
 
     static func kind(_ kind: String) -> Color {
         switch kind {
@@ -33,71 +33,116 @@ enum Ink {
 }
 
 extension Font {
-    /// Рукописные заголовки. Пока системный округлый шрифт; свой шрифт подключим отдельно.
-    static func hand(_ size: CGFloat) -> Font { .system(size: size, weight: .heavy, design: .rounded) }
-    static func text(_ size: CGFloat, _ weight: Font.Weight = .medium) -> Font { .system(size: size, weight: weight) }
+    static func heading(_ size: CGFloat = 34) -> Font { .system(size: size, weight: .bold) }
+    static func text(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { .system(size: size, weight: weight) }
+    /// Цифры тем — округлые, чтобы было по‑детски, но без лишнего.
+    static func digit(_ size: CGFloat) -> Font { .system(size: size, weight: .semibold, design: .rounded) }
 }
 
-/// Неровная рамка, как вырезанная ножницами.
-struct Cut: Shape {
-    func path(in r: CGRect) -> Path {
-        var p = Path()
-        p.addRoundedRect(in: r, cornerRadii: .init(topLeading: 14, bottomLeading: 20, bottomTrailing: 12, topTrailing: 18))
-        return p
-    }
-}
-
-struct PaperCard: ViewModifier {
-    var color = Ink.paper
-    var tilt: Double = 0
-    var tape = false
-    func body(content: Content) -> some View {
-        content
-            .background(Rectangle().fill(color).shadow(color: Ink.ink.opacity(0.2), radius: 0, x: 3, y: 4))
-            .overlay(alignment: .top) {
-                if tape { Rectangle().fill(Ink.tape.opacity(0.9)).frame(width: 70, height: 20).rotationEffect(.degrees(-4)).offset(x: -70, y: -10) }
-            }
-            .rotationEffect(.degrees(tilt))
-    }
-}
-
-extension View {
-    func paper(_ color: Color = Ink.paper, tilt: Double = 0, tape: Bool = false) -> some View {
-        modifier(PaperCard(color: color, tilt: tilt, tape: tape))
-    }
-}
-
-/// Кнопка-наклейка: выбранная — светлая с чернильной рамкой.
-struct Sticker: View {
+/// Подпись над группой.
+struct Caption: View {
     let text: String
-    let on: Bool
-    var fill = Ink.paper
+    var trailing: String? = nil
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(text)
+            Spacer()
+            if let trailing { Text(trailing) }
+        }
+        .font(.text(15, .medium)).foregroundStyle(Ink.quiet)
+        .padding(.top, 18)
+    }
+}
+
+/// Сегменты: выбранный — тёмный, остальные — серые.
+struct Segments<T: Hashable>: View {
+    let items: [(T, String)]
+    let selected: T
+    let pick: (T) -> Void
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(items.indices, id: \.self) { i in
+                let value = items[i].0, label = items[i].1
+                let on = value == selected
+                Button { pick(value) } label: {
+                    Text(label).font(.text(16, .semibold))
+                        .foregroundStyle(on ? .white : Ink.ink)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .background(on ? Ink.ink : Ink.fill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+    }
+}
+
+/// Строка-переход с тонкой линией снизу.
+struct Row<Trailing: View>: View {
+    let title: String
+    var subtitle: String? = nil
+    @ViewBuilder var trailing: Trailing
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.text(17, .medium)).foregroundStyle(Ink.ink)
+                if let subtitle { Text(subtitle).font(.text(14)).foregroundStyle(Ink.quiet) }
+            }
+            Spacer(minLength: 8)
+            trailing
+        }
+        .frame(minHeight: 56)
+        .overlay(alignment: .bottom) { Rectangle().fill(Ink.line).frame(height: 1) }
+        .contentShape(Rectangle())
+    }
+}
+
+struct Chevron: View {
+    var body: some View {
+        Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.quiet.opacity(0.7))
+            .accessibilityHidden(true)
+    }
+}
+
+/// Тонкая полоска прогресса.
+struct Progress: View {
+    let value: Double
+    var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Ink.fill)
+                Capsule().fill(Ink.honey).frame(width: max(6, g.size.width * min(1, max(0, value))))
+            }
+        }
+        .frame(height: 6)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Главная кнопка.
+struct PrimaryButton: View {
+    let title: String
+    var enabled = true
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            Text(text).font(.hand(16)).foregroundStyle(Ink.ink)
-                .frame(maxWidth: .infinity, minHeight: 46)
-                .background(on ? fill : Ink.card, in: Cut())
-                .overlay(Cut().stroke(on ? Ink.ink : .clear, lineWidth: 2.5))
+            Text(title).font(.text(17, .semibold)).foregroundStyle(.white)
+                .frame(maxWidth: .infinity, minHeight: 54)
+                .background(Ink.ink.opacity(enabled ? 1 : 0.25), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
-        .accessibilityAddTraits(on ? .isSelected : [])
+        .buttonStyle(.plain)
+        .disabled(!enabled)
     }
 }
 
-/// Баночка мёда: чем больше минут, тем полнее.
-struct Jar: View {
-    let fill: Double
+/// Поле ввода: только линия снизу.
+struct LineField: View {
+    let placeholder: String
+    @Binding var text: String
     var body: some View {
-        ZStack(alignment: .top) {
-            RoundedRectangle(cornerRadius: 9).fill(.white)
-                .overlay(alignment: .bottom) { Rectangle().fill(Ink.honey).frame(height: 30 * fill) }
-                .clipShape(RoundedRectangle(cornerRadius: 9))
-                .overlay(RoundedRectangle(cornerRadius: 9).stroke(Ink.ink, lineWidth: 2))
-                .frame(width: 30, height: 30).padding(.top, 6)
-            RoundedRectangle(cornerRadius: 3).fill(Ink.red)
-                .overlay(RoundedRectangle(cornerRadius: 3).stroke(Ink.ink, lineWidth: 2))
-                .frame(width: 20, height: 8)
-        }
-        .accessibilityHidden(true)
+        TextField(placeholder, text: $text)
+            .font(.text(22, .medium)).foregroundStyle(Ink.ink)
+            .padding(.vertical, 10)
+            .overlay(alignment: .bottom) { Rectangle().fill(Ink.line).frame(height: 1) }
     }
 }
