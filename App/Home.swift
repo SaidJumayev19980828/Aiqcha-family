@@ -91,7 +91,7 @@ struct TodayScreen: View {
 
             // Цифры дня
             HStack(spacing: 0) {
-                fact("\(done)", total > 0 ? L("занятия из \(total)", "\(total) ta mashg‘ulotdan") : L("занятий", "mashg‘ulot"))
+                fact("\(done)", total > 0 ? L("занятия из \(total)", "\(total) tadan") : L("занятий", "mashg‘ulot"))
                 Rectangle().fill(Ink.line).frame(width: 1)
                 fact("\(minutes)", L("минут", "daqiqa")).padding(.leading, 12)
                 Rectangle().fill(Ink.line).frame(width: 1)
