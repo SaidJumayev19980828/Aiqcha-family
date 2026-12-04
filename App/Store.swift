@@ -227,8 +227,6 @@ final class Store: ObservableObject {
 
     // MARK: Управление Мишкой
 
-    private enum ControlChange { case paused(Bool), volume(Int), music(Bool), sleep(String?) }
-
     /// То, что сейчас на экране.
     private var shownControl: BearControl {
         BearControl(paused: paused, sleepAt: sleepAt.isEmpty ? nil : sleepAt, volume: Int((volume * 100).rounded()), music: music)
@@ -306,21 +304,13 @@ final class Store: ObservableObject {
     private func push(_ change: ControlChange, sound: Bool) async {
         defer { controlBusy -= 1; settle() }
         guard registered, !demo else { return }
-        var wanted = confirmed ?? shownControl
-        var clearSleep = false
-        switch change {
-        case .paused(let on): wanted.paused = on
-        case .volume(let level): wanted.volume = level
-        case .music(let on): wanted.music = on
-        case .sleep(let time): wanted.sleepAt = time; clearSleep = time == nil
-        }
         do {
-            confirmed = try await api.save(wanted, clearSleep: clearSleep, bear: bearId)
+            confirmed = try await api.save(change, bear: bearId)
             controlLocal = false
         } catch let e as APIError where e.oldServer {
             // Сервер старой версии: управление остаётся в телефоне, ошибки не показываем.
             controlLocal = true
-            confirmed = wanted
+            confirmed = (confirmed ?? shownControl).with(change)
         } catch {
             controlMessage = controlProblem(error)
             controlMessageSound = sound

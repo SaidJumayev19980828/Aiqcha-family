@@ -18,9 +18,9 @@ extension Store {
         if p[0] == thisYear { return lang == "uz" ? "\(p[2])-\(month)" : "\(p[2]) \(month)" }
         return lang == "uz" ? "\(p[0])-yil \(p[2])-\(month)" : "\(p[2]) \(month) \(p[0])"
     }
-    /// «до 31 декабря» / «31-dekabrgacha».
+    /// Последний день подписки, включительно: «по 31 декабря» / «31-dekabrgacha».
     func untilText(_ iso: String) -> String? {
-        dayText(iso).map { lang == "uz" ? $0 + "gacha" : "до " + $0 }
+        dayText(iso).map { lang == "uz" ? $0 + "gacha" : "по " + $0 }
     }
     var planUnits: [PlanReport.Unit] { report?.units.filter { $0.inPlan } ?? [] }
     var knownCount: Int { planUnits.filter { $0.state == "KNOWN" }.count }
@@ -83,7 +83,7 @@ struct AccessNote: View {
         }
     }
 
-    /// «Занятия по плану до 31 декабря»; без дня — просто «Занятия по плану».
+    /// «Занятия по плану по 31 декабря»; без дня — просто «Занятия по плану».
     func planTitle(_ access: BearAccess) -> String {
         let title = L("Занятия по плану", "Reja bo‘yicha mashg‘ulotlar")
         guard let day = access.until, let until = store.untilText(day) else { return title }

@@ -101,8 +101,29 @@ struct BearControl: Codable, Equatable {
     var music: Bool
 }
 
+/// Одно изменение управления, которое родитель сделал на экране.
+enum ControlChange {
+    case paused(Bool), volume(Int), music(Bool)
+    /// «ЧЧ:мм» или nil — убрать время сна.
+    case sleep(String?)
+}
+
+extension BearControl {
+    /// То же управление с одним изменением.
+    func with(_ change: ControlChange) -> BearControl {
+        var c = self
+        switch change {
+        case .paused(let on): c.paused = on
+        case .volume(let level): c.volume = level
+        case .music(let on): c.music = on
+        case .sleep(let time): c.sleepAt = time
+        }
+        return c
+    }
+}
+
 /// Как сейчас работает Мишка: DEMO — бесплатные комнаты на устройстве ребёнка,
-/// PLAN — занятия по плану (подписка), until — до какого дня («ГГГГ-ММ-ДД»).
+/// PLAN — занятия по плану (подписка), until — последний день подписки («ГГГГ-ММ-ДД»), nil — без срока.
 struct BearAccess: Codable, Equatable {
     let access: String
     let until: String?
@@ -185,19 +206,18 @@ struct API {
 
     func control(bear: String) async throws -> BearControl { try await get("/bears/\(bear)/control") }
 
-    /// Как сказать серверу «времени сна больше нет». Договорённость с сервером ещё уточняется —
-    /// если она изменится, поправить нужно только эту строку.
-    private static var sleepCleared: Any { "" }
+    /// Как сказать серверу про время сна: «ЧЧ:мм», а «времени сна больше нет» — пустой строкой.
+    /// Если договорённость с сервером изменится, поправить нужно только эту строку.
+    private static func sleepField(_ time: String?) -> Any { time ?? "" }
 
-    /// Пауза, громкость и музыка уходят всегда, все вместе: так запрос годится и серверу, который меняет
-    /// только присланное, и серверу, который ждёт все поля. Время сна — значение, знак «убрать»
-    /// или ничего, если его не было и нет.
-    func save(_ c: BearControl, clearSleep: Bool, bear: String) async throws -> BearControl {
-        var body: [String: Any] = ["paused": c.paused, "volume": c.volume, "music": c.music]
-        if let sleepAt = c.sleepAt {
-            body["sleepAt"] = sleepAt
-        } else if clearSleep {
-            body["sleepAt"] = API.sleepCleared
+    /// Сервер меняет только то поле, которое прислали; остальное не трогает. В ответ — всё управление целиком.
+    func save(_ change: ControlChange, bear: String) async throws -> BearControl {
+        let body: [String: Any]
+        switch change {
+        case .paused(let on): body = ["paused": on]
+        case .volume(let level): body = ["volume": level]
+        case .music(let on): body = ["music": on]
+        case .sleep(let time): body = ["sleepAt": API.sleepField(time)]
         }
         let data = try await request("PUT", "/bears/\(bear)/control", body: try JSONSerialization.data(withJSONObject: body))
         return try JSONDecoder().decode(BearControl.self, from: data)
