@@ -918,12 +918,12 @@ struct Bear2D: View {
         }
     }
 
-    /// Брови видны, когда грустит (домиком) или когда ещё не знаем (подняты).
+    /// Брови домиком видны, только когда грустит.
     private func brow(_ x: CGFloat, _ dir: Double) -> some View {
         Capsule().fill(dark).frame(width: 15, height: 3.5)
             .rotationEffect(.degrees(kind == .sad ? 18 * dir : 0))
-            .position(x: x, y: kind == nil ? 54 : 58)
-            .opacity(kind == .sad || kind == nil ? 1 : 0)
+            .position(x: x, y: 58)
+            .opacity(kind == .sad ? 1 : 0)
     }
 
     @ViewBuilder
