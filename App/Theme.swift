@@ -280,6 +280,13 @@ struct Screen<Content: View>: View {
             .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 32)
         }
         .scrollIndicators(.hidden)
+        // Полоса под часами и батареей: прокрученный текст не должен на них наезжать.
+        .overlay(alignment: .top) {
+            GeometryReader { g in
+                Ink.paper.frame(height: g.safeAreaInsets.top).offset(y: -g.safeAreaInsets.top)
+            }
+            .allowsHitTesting(false)
+        }
         .background(Ink.paper.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
     }
