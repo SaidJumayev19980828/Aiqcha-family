@@ -60,11 +60,11 @@ struct TodayScreen: View {
             // Записка от Мишки
             ZStack(alignment: .bottomTrailing) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(note.head).font(.hand(28)).foregroundStyle(Ink.ink).lineSpacing(-4)
+                    Text(note.head).font(.hand(28)).foregroundStyle(Ink.ink).lineSpacing(-4).fixedSize(horizontal: false, vertical: true)
                     HandUnderline().stroke(Ink.honey, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                         .frame(width: 110, height: 12).padding(.top, 2)
                     if !note.text.isEmpty {
-                        Text(note.text).font(.golos(14)).foregroundStyle(Ink.ink).lineSpacing(2).padding(.top, 10)
+                        Text(note.text).font(.golos(14)).foregroundStyle(Ink.ink).lineSpacing(2).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
                     }
                     HStack(spacing: 6) {
                         Text(store.aiMode ? "Мишка, 20:00" : "Мишка").font(.golos(13)).foregroundStyle(Ink.muted)
