@@ -190,8 +190,8 @@ struct PairScreen: View {
             HStack(alignment: .bottom, spacing: 0) {
                 VStack(alignment: .leading, spacing: 14) {
                     step(1, L("Скачайте AiQcha на устройство ребёнка", "Bola qurilmasiga AiQcha’ni yuklab oling"))
-                    step(2, L("Откройте: Мишка покажет 6 цифр", "Oching: Ayiqcha 6 ta raqam ko‘rsatadi"))
-                    step(3, L("Введите их здесь", "Ularni shu yerga kiriting"))
+                    step(2, L("На первом экране 2 секунды держите значок с человечками в углу", "Birinchi ekranda burchakdagi odamchalar belgisini 2 soniya bosib turing"))
+                    step(3, L("Введите здесь 6 цифр, которые покажет Мишка", "Ayiqcha ko‘rsatgan 6 ta raqamni shu yerga kiriting"))
                 }
                 .padding(.bottom, 18)
                 Spacer(minLength: 8)
