@@ -123,7 +123,7 @@ struct NewsScreen: View {
         NewsItem(picture: "news2.jpg", tag: "Новое", date: "Мультики", title: "4‑я серия «Цифр»: праздник на ферме", text: "Мишка и друзья считают до пяти. Серия появится в занятиях, когда ребёнок дойдёт до пятёрки."),
         NewsItem(picture: "news1.jpg", tag: "", date: "Мультики", title: "3‑я серия: утята у пруда", text: ""),
         NewsItem(picture: nil, tag: "", date: "Скоро", title: "Пакет «Цвета» готовится", text: ""),
-        NewsItem(picture: nil, tag: "", date: "Обновление приложения", title: "Новый светлый дизайн и чат с Мишкой", text: ""),
+        NewsItem(picture: nil, tag: "", date: "Обновление приложения", title: "Тёмная тема и чат с поддержкой", text: ""),
     ]
 
     var body: some View {
