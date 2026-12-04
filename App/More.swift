@@ -5,13 +5,15 @@ import SwiftUI
 struct ChatScreen: View {
     @EnvironmentObject var store: Store
     @State private var text = ""
-    private let quick = ["Мишка не слышит ребёнка", "Не подключается планшет", "Вопрос по подписке"]
+    private var quick: [String] {
+        [L("Мишка не слышит ребёнка", "Ayiqcha bolani eshitmayapti"), L("Не подключается планшет", "Planshet ulanmayapti"), L("Вопрос по подписке", "Obuna bo‘yicha savol")]
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
-                Header(title: "Поддержка")
-                Text("Пишите, если что-то не работает или есть вопрос").font(.golos(14)).foregroundStyle(Ink.muted)
+                Header(title: L("Поддержка", "Yordam"))
+                Text(L("Пишите, если что-то не работает или есть вопрос", "Biror narsa ishlamasa yoki savol bo‘lsa, yozing")).font(.golos(14)).foregroundStyle(Ink.muted)
             }
             .padding(.horizontal, 24).padding(.top, 8)
 
@@ -45,7 +47,7 @@ struct ChatScreen: View {
                 .scrollIndicators(.hidden)
 
                 HStack(spacing: 8) {
-                    TextField("Написать в поддержку…", text: $text, axis: .vertical)
+                    TextField(L("Написать в поддержку…", "Yordamga yozish…"), text: $text, axis: .vertical)
                         .font(.golos(16)).foregroundStyle(Ink.ink)
                         .lineLimit(1...4)
                         .submitLabel(.send)
@@ -56,7 +58,7 @@ struct ChatScreen: View {
                             .background(Circle().fill(text.trimmingCharacters(in: .whitespaces).isEmpty ? Ink.ink.opacity(0.25) : Ink.ink))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Отправить")
+                    .accessibilityLabel(L("Отправить", "Yuborish"))
                 }
                 .padding(.leading, 18).padding(.trailing, 6).padding(.vertical, 6)
                 .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Ink.field))
@@ -67,7 +69,7 @@ struct ChatScreen: View {
         }
         .background(Ink.paper.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
-        .onAppear { if store.chat.isEmpty { store.chat = [ChatLine(fromParent: false, text: "Здравствуйте! Это поддержка AiQcha. Чем помочь?")] } }
+        .onAppear { if store.chat.isEmpty { store.chat = [ChatLine(fromParent: false, text: Demo.hello.0, textUz: Demo.hello.1)] } }
     }
 
     func send() {
@@ -80,14 +82,14 @@ struct ChatScreen: View {
         if line.fromParent {
             HStack {
                 Spacer(minLength: 60)
-                Text(line.text).font(.golos(16)).foregroundStyle(Ink.paper)
+                Text(line.shown).font(.golos(16)).foregroundStyle(Ink.paper)
                     .padding(.horizontal, 15).padding(.vertical, 12)
                     .background(UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 6, topTrailingRadius: 20).fill(Ink.ink))
             }
         } else {
             HStack(alignment: .bottom, spacing: 8) {
                 SupportAvatar()
-                Text(line.text).font(.golos(16)).foregroundStyle(Ink.ink)
+                Text(line.shown).font(.golos(16)).foregroundStyle(Ink.ink)
                     .padding(.horizontal, 15).padding(.vertical, 12)
                     .background(UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 6, bottomTrailingRadius: 20, topTrailingRadius: 20).fill(Ink.sky))
                 Spacer(minLength: 30)
@@ -102,39 +104,47 @@ struct SupportAvatar: View {
         Text("A").font(.golos(15, .heavy)).foregroundStyle(Color(hex: 0x24303D))
             .frame(width: 34, height: 34)
             .background(Circle().fill(Ink.honey))
-            .accessibilityLabel("Поддержка AiQcha")
+            .accessibilityLabel(L("Поддержка AiQcha", "AiQcha yordam xizmati"))
     }
 }
 
 // MARK: Новости и обновления
 
 struct NewsItem: Identifiable {
-    let id = UUID()
     let picture: String?
     let tag: String
     let date: String
     let title: String
     let text: String
+    var colors = false
+    var id: String { title }
 }
 
 struct NewsScreen: View {
+    @EnvironmentObject var store: Store
     /// Пока новости лежат в приложении; потом будут приходить с сервера (админ-панель).
-    let items: [NewsItem] = [
-        NewsItem(picture: "news2.jpg", tag: "Новое", date: "Мультики", title: "4‑я серия «Цифр»: праздник на ферме", text: "Мишка и друзья считают до пяти. Серия появится в занятиях, когда ребёнок дойдёт до пятёрки."),
-        NewsItem(picture: "news1.jpg", tag: "", date: "Мультики", title: "3‑я серия: утята у пруда", text: ""),
-        NewsItem(picture: nil, tag: "", date: "Скоро", title: "Пакет «Цвета» готовится", text: ""),
-        NewsItem(picture: nil, tag: "", date: "Обновление приложения", title: "Тёмная тема и чат с поддержкой", text: ""),
-    ]
+    var items: [NewsItem] {
+        [
+            NewsItem(picture: "news2.jpg", tag: L("Новое", "Yangi"), date: L("Мультики", "Multfilmlar"),
+                     title: L("4‑я серия «Цифр»: праздник на ферме", "«Raqamlar»ning 4-qismi: fermada bayram"),
+                     text: L("Мишка и друзья считают до пяти. Серия появится в занятиях, когда ребёнок дойдёт до пятёрки.",
+                             "Ayiqcha va do‘stlari beshgacha sanaydi. Bola besh raqamiga yetganda, qism mashg‘ulotlarda paydo bo‘ladi.")),
+            NewsItem(picture: "news1.jpg", tag: "", date: L("Мультики", "Multfilmlar"), title: L("3‑я серия: утята у пруда", "3-qism: hovuz bo‘yidagi o‘rdakchalar"), text: ""),
+            NewsItem(picture: nil, tag: "", date: L("Скоро", "Tez orada"), title: L("Пакет «Цвета» готовится", "«Ranglar» paketi tayyorlanmoqda"), text: "", colors: true),
+            NewsItem(picture: nil, tag: "", date: L("Обновление приложения", "Ilova yangilanishi"), title: L("Тёмная тема, узбекский язык и чат с поддержкой", "Tungi mavzu, o‘zbek tili va yordam chati"), text: ""),
+        ]
+    }
 
     var body: some View {
+        let _ = store.lang
         Screen {
-            Header(title: "Новости")
+            Header(title: L("Новости", "Yangiliklar"))
             if let top = items.first {
                 VStack(alignment: .leading, spacing: 0) {
                     if let pic = top.picture {
                         Picture(name: pic).scaledToFill().frame(height: 180).frame(maxWidth: .infinity)
                             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                            .accessibilityLabel("Кадр из мультика")
+                            .accessibilityLabel(L("Кадр из мультика", "Multfilmdan kadr"))
                     }
                     HStack(spacing: 8) {
                         if !top.tag.isEmpty { Text(top.tag).font(.golos(13, .bold)).foregroundStyle(Ink.honeyDeep) }
@@ -170,7 +180,7 @@ struct NewsScreen: View {
         Group {
             if let pic = n.picture {
                 Picture(name: pic).scaledToFill()
-            } else if n.title.contains("Цвета") {
+            } else if n.colors {
                 ZStack {
                     Ink.honeySoft
                     HStack(spacing: 4) { ForEach([Ink.red, Ink.honey, Ink.green], id: \.self) { Circle().fill($0).frame(width: 12, height: 12) } }
@@ -194,81 +204,81 @@ struct SettingsScreen: View {
 
     var body: some View {
         Screen(back: true) {
-            Text("Настройки").font(.golos(32, .heavy)).foregroundStyle(Ink.ink)
+            Text(L("Настройки", "Sozlamalar")).font(.golos(32, .heavy)).foregroundStyle(Ink.ink)
 
             // Мишка
             HStack(spacing: 14) {
                 BearAvatar(size: 56)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(store.nickname.isEmpty ? "Мишка" : "Мишка \(possessive(store.nickname))").font(.golos(17, .bold)).foregroundStyle(Ink.ink)
-                    Text(store.deviceName.isEmpty ? "Устройство не подключено" : "\(store.deviceName), на связи").font(.golos(13)).foregroundStyle(Ink.muted)
+                    Text(store.nickname.isEmpty ? L("Мишка", "Ayiqcha") : L("Мишка \(possessive(store.nickname))", "\(store.nickname)ning Ayiqchasi")).font(.golos(17, .bold)).foregroundStyle(Ink.ink)
+                    Text(store.deviceName.isEmpty ? L("Устройство не подключено", "Qurilma ulanmagan") : L("\(store.deviceTitle), на связи", "\(store.deviceTitle), aloqada")).font(.golos(13)).foregroundStyle(Ink.muted)
                 }
                 Spacer()
                 if store.deviceName.isEmpty {
                     NavigationLink { PairScreen(settingsMode: true) } label: {
-                        Text("Подключить").font(.golos(14, .semibold)).foregroundStyle(Ink.blue).frame(minHeight: 44)
+                        Text(L("Подключить", "Ulash")).font(.golos(14, .semibold)).foregroundStyle(Ink.blue).frame(minHeight: 44)
                     }
                 } else {
-                    Circle().fill(store.paused ? Ink.honey : Ink.green).frame(width: 10, height: 10).accessibilityLabel(store.paused ? "На паузе" : "На связи")
+                    Circle().fill(store.paused ? Ink.honey : Ink.green).frame(width: 10, height: 10).accessibilityLabel(store.paused ? L("На паузе", "Pauzada") : L("На связи", "Aloqada"))
                 }
             }
             .padding(14)
             .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Ink.sky))
             .padding(.top, 14)
 
-            group("Управление Мишкой") {
+            group(L("Управление Мишкой", "Ayiqchani boshqarish")) {
                 HStack(spacing: 8) {
                     Button { store.paused.toggle() } label: {
-                        Text(store.paused ? "Продолжить" : "Пауза").font(.golos(15, .semibold)).foregroundStyle(Ink.paper)
+                        Text(store.paused ? L("Продолжить", "Davom etish") : L("Пауза", "Pauza")).font(.golos(15, .semibold)).foregroundStyle(Ink.paper)
                             .frame(maxWidth: .infinity, minHeight: 48).background(Capsule().fill(Ink.ink))
                     }
                     .buttonStyle(.plain)
                     Button { ended = true } label: {
-                        Text("Закончить занятие").font(.golos(15, .semibold)).foregroundStyle(Ink.ink)
+                        Text(L("Закончить занятие", "Tugatish")).font(.golos(15, .semibold)).foregroundStyle(Ink.ink)
                             .frame(maxWidth: .infinity, minHeight: 48).overlay(Capsule().stroke(Ink.line, lineWidth: 1.5))
                     }
                     .buttonStyle(.plain)
                 }
                 .padding(.vertical, 12)
                 .overlay(alignment: .bottom) { Hairline() }
-                row("Время сна") {
+                row(L("Время сна", "Uyqu vaqti")) {
                     Menu {
-                        ForEach(sleepTimes, id: \.self) { t in Button("с \(t)") { store.sleepAt = t } }
+                        ForEach(sleepTimes, id: \.self) { t in Button(L("с \(t)", "\(t) dan")) { store.sleepAt = t } }
                     } label: {
-                        Text("с \(store.sleepAt)").font(.golos(15)).foregroundStyle(Ink.muted)
+                        Text(L("с \(store.sleepAt)", "\(store.sleepAt) dan")).font(.golos(15)).foregroundStyle(Ink.muted)
                     }
                 }
             }
 
-            group("Звук и язык") {
-                row("Громкость") {
+            group(L("Звук и язык", "Ovoz va til")) {
+                row(L("Громкость", "Ovoz balandligi")) {
                     Slider(value: $store.volume, in: 0...1).tint(Ink.ink).frame(width: 140)
                 }
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Язык Мишки").font(.golos(16)).foregroundStyle(Ink.ink).padding(.top, 14)
+                    Text(L("Язык приложения и Мишки", "Ilova va Ayiqcha tili")).font(.golos(16)).foregroundStyle(Ink.ink).padding(.top, 14)
                     Chips(items: [("ru", "Русский"), ("uz", "O‘zbekcha")], selected: store.lang) { store.lang = $0 }
                         .padding(.bottom, 12)
                 }
                 .overlay(alignment: .bottom) { Hairline() }
-                Toggle(isOn: $store.music) { Text("Музыка в занятиях").font(.golos(16)).foregroundStyle(Ink.ink) }
+                Toggle(isOn: $store.music) { Text(L("Музыка в занятиях", "Mashg‘ulotlarda musiqa")).font(.golos(16)).foregroundStyle(Ink.ink) }
                     .toggleStyle(InkToggleStyle())
                     .frame(minHeight: 54)
             }
 
-            group("Оформление") {
+            group(L("Оформление", "Ko‘rinish")) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Тема").font(.golos(16)).foregroundStyle(Ink.ink).padding(.top, 14)
-                    Chips(items: [("light", "Светлая"), ("dark", "Тёмная"), ("system", "Авто")], selected: store.appearance) { store.appearance = $0 }
+                    Text(L("Тема", "Mavzu")).font(.golos(16)).foregroundStyle(Ink.ink).padding(.top, 14)
+                    Chips(items: [("light", L("Светлая", "Yorug‘")), ("dark", L("Тёмная", "Tungi")), ("system", L("Авто", "Avto"))], selected: store.appearance) { store.appearance = $0 }
                         .padding(.bottom, 12)
                 }
                 .overlay(alignment: .bottom) { Hairline() }
             }
 
-            group("Аккаунт") {
-                row("Вход") { Text(providerName).font(.golos(15)).foregroundStyle(Ink.muted) }
-                if !store.email.isEmpty { row("Почта") { Text(store.email).font(.golos(15)).foregroundStyle(Ink.muted) } }
+            group(L("Аккаунт", "Hisob")) {
+                row(L("Вход", "Kirish")) { Text(providerName).font(.golos(15)).foregroundStyle(Ink.muted) }
+                if !store.email.isEmpty { row(L("Почта", "Pochta")) { Text(store.email).font(.golos(15)).foregroundStyle(Ink.muted) } }
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Адрес сервера").font(.golos(16)).foregroundStyle(Ink.ink)
+                    Text(L("Адрес сервера", "Server manzili")).font(.golos(16)).foregroundStyle(Ink.ink)
                     TextField("http://192.168.1.20:8080", text: $store.server)
                         .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                         .font(.golos(15)).foregroundStyle(Ink.muted)
@@ -277,16 +287,16 @@ struct SettingsScreen: View {
                 .padding(.vertical, 12)
                 .overlay(alignment: .bottom) { Hairline() }
                 Button { store.signOut() } label: {
-                    Text("Выйти").font(.golos(16, .semibold)).foregroundStyle(Ink.red).frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
+                    Text(L("Выйти", "Chiqish")).font(.golos(16, .semibold)).foregroundStyle(Ink.red).frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
                 }
                 .buttonStyle(.plain)
             }
 
-            Text("Пауза, конец занятия и время сна пока работают только в этом приложении: Мишка начнёт их слушаться, когда появится связь через сервер.")
+            Text(L("Пауза, конец занятия и время сна пока работают только в этом приложении: Мишка начнёт их слушаться, когда появится связь через сервер.", "Pauza, mashg‘ulotni tugatish va uyqu vaqti hozircha faqat shu ilovada ishlaydi: server orqali aloqa paydo bo‘lgach, Ayiqcha ularga amal qiladi."))
                 .font(.golos(12)).foregroundStyle(Ink.muted).padding(.top, 14)
         }
-        .alert("Занятие закончено", isPresented: $ended) { Button("Хорошо", role: .cancel) {} } message: {
-            Text("Мишка попрощается с ребёнком. Незаконченные блоки вернутся в другой день.")
+        .alert(L("Занятие закончено", "Mashg‘ulot tugadi"), isPresented: $ended) { Button(L("Хорошо", "Yaxshi"), role: .cancel) {} } message: {
+            Text(L("Мишка попрощается с ребёнком. Незаконченные блоки вернутся в другой день.", "Ayiqcha bola bilan xayrlashadi. Tugallanmagan qismlar boshqa kuni qaytadi."))
         }
     }
 
@@ -295,8 +305,8 @@ struct SettingsScreen: View {
         case "apple": "Apple"
         case "google": "Google"
         case "telegram": "Telegram"
-        case "email": "Почта"
-        default: "Пример"
+        case "email": L("Почта", "Pochta")
+        default: L("Пример", "Namuna")
         }
     }
 

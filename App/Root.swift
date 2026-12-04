@@ -23,11 +23,11 @@ enum AppTab: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .today: "Сегодня"
-        case .plan: "План"
-        case .progress: "Прогресс"
-        case .chat: "Поддержка"
-        case .news: "Новости"
+        case .today: L("Сегодня", "Bugun")
+        case .plan: L("План", "Reja")
+        case .progress: L("Прогресс", "Natijalar")
+        case .chat: L("Поддержка", "Yordam")
+        case .news: L("Новости", "Yangiliklar")
         }
     }
     var icon: String {
@@ -42,8 +42,10 @@ enum AppTab: String, CaseIterable {
 }
 
 struct MainTabs: View {
+    @EnvironmentObject var store: Store
     @State var tab: AppTab = .today
     var body: some View {
+        let _ = store.lang
         NavigationStack {
             Group {
                 switch tab {
@@ -60,9 +62,11 @@ struct MainTabs: View {
 }
 
 struct TabBar: View {
+    @EnvironmentObject var store: Store
     @Binding var tab: AppTab
     var unreadNews = 2
     var body: some View {
+        let _ = store.lang
         VStack(spacing: 0) {
             Hairline()
             HStack(spacing: 0) {
@@ -89,7 +93,7 @@ struct TabBar: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(t == .news && unreadNews > 0 ? "\(t.title), новых: \(unreadNews)" : t.title)
+                    .accessibilityLabel(t == .news && unreadNews > 0 ? L("\(t.title), новых: \(unreadNews)", "\(t.title), yangi: \(unreadNews)") : t.title)
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }

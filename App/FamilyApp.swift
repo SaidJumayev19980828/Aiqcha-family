@@ -25,8 +25,10 @@ enum Shots {
 
     @ViewBuilder
     static func view(_ name: String, store: Store) -> some View {
+        let dark = name.contains("-dark"), uz = name.contains("-uz")
+        let base = name.replacingOccurrences(of: "-dark", with: "").replacingOccurrences(of: "-uz", with: "")
         Group {
-            switch name {
+            switch base {
             case "login": NavigationStack { LoginScreen() }
             case "email": NavigationStack { EmailLoginScreen() }
             case "intro": NavigationStack { IntroduceScreen() }
@@ -39,22 +41,20 @@ enum Shots {
             case "week": NavigationStack { WeekScreen() }
             case "packs": NavigationStack { PacksScreen() }
             case "settings": NavigationStack { SettingsScreen() }
-            case "today-dark": MainTabs(tab: .today)
-            case "plan-dark": MainTabs(tab: .plan)
-            case "chat-dark": MainTabs(tab: .chat)
             default: MainTabs(tab: .today)
             }
         }
         .tint(Ink.ink)
         .onAppear {
-            guard !["login", "email"].contains(name) else { return }
+            store.lang = uz ? "uz" : "ru"
+            store.appearance = dark ? "dark" : "light"
+            guard !["login", "email"].contains(base) else { return }
             store.nickname = "Амир"
             store.signedIn = true
             store.provider = "google"
-            store.deviceName = "iPad Амира"
-            store.aiMode = !["plan", "mode", "plan-dark"].contains(name)
-            store.appearance = name.hasSuffix("-dark") ? "dark" : "light"
-            if name != "intro" { Demo.fill(store) }
+            store.deviceName = "iPad"
+            store.aiMode = !["plan", "mode"].contains(base)
+            if base != "intro" { Demo.fill(store) }
         }
     }
 }

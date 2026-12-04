@@ -7,7 +7,7 @@ final class Store: ObservableObject {
     @Published var server = Store.saved.string(forKey: "server") ?? "http://localhost:8080" { didSet { Self.saved.set(server, forKey: "server") } }
     @Published var bearId = Store.saved.string(forKey: "bearId") ?? "" { didSet { Self.saved.set(bearId, forKey: "bearId") } }
     @Published var nickname = Store.saved.string(forKey: "nickname") ?? "" { didSet { Self.saved.set(nickname, forKey: "nickname") } }
-    @Published var lang = Store.saved.string(forKey: "lang") ?? "ru" { didSet { Self.saved.set(lang, forKey: "lang") } }
+    @Published var lang = Store.saved.string(forKey: "lang") ?? "ru" { didSet { Self.saved.set(lang, forKey: "lang"); Lang.uz = lang == "uz" } }
     @Published var birthYear = Store.saved.object(forKey: "birthYear") as? Int ?? (Calendar.current.component(.year, from: .now) - 3) { didSet { Self.saved.set(birthYear, forKey: "birthYear") } }
 
     // Вход. Пока это только экран: настоящий вход через Apple, Google, Telegram и почту появится вместе с сервером входа.
@@ -61,7 +61,7 @@ final class Store: ObservableObject {
             message = nil
             await load()
         } catch {
-            message = "Сервер не отвечает. Проверьте адрес: значок шестерёнки."
+            message = L("Сервер не отвечает. Проверьте адрес: значок шестерёнки.", "Server javob bermayapti. Manzilni tekshiring: sozlamalar belgisi.")
         }
     }
 
@@ -92,7 +92,7 @@ final class Store: ObservableObject {
             settings = try await api.save(settings, bear: bearId)
             week = try await api.week(bear: bearId)
             report = try await api.report(bear: bearId)
-        } catch { message = "Не получилось сохранить: сервер не отвечает." }
+        } catch { message = L("Не получилось сохранить: сервер не отвечает.", "Saqlab bo‘lmadi: server javob bermayapti.") }
     }
 
     func edit(block: BlockView, _ action: String) async {
@@ -100,7 +100,7 @@ final class Store: ObservableObject {
         do {
             let changed = try await api.block(block.id, action)
             replace(changed)
-        } catch { message = "Не получилось изменить блок." }
+        } catch { message = L("Не получилось изменить блок.", "Qismni o‘zgartirib bo‘lmadi.") }
     }
 
     func replace(_ changed: BlockView) {
@@ -130,33 +130,52 @@ final class Store: ObservableObject {
     /// Привязка устройства ребёнка по 6 цифрам с его экрана. Сервер привязки ещё не готов — пока сохраняем у себя.
     func pair(code: String) -> Bool {
         guard code.filter(\.isNumber).count == 6 else { return false }
-        deviceName = "Устройство \(nickname.isEmpty ? "ребёнка" : nickname)"
+        deviceName = "device"
         return true
     }
+    /// Как показать устройство: настоящее имя придёт с сервера привязки, пока — общее слово.
+    var deviceTitle: String { deviceName == "device" ? L("Устройство ребёнка", "Bola qurilmasi") : deviceName }
 
     /// Чат с поддержкой AiQcha. Сервера поддержки ещё нет: сообщение остаётся в телефоне, а приложение говорит об этом прямо.
     func send(_ text: String) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
         chat.append(ChatLine(fromParent: true, text: t))
-        chat.append(ChatLine(fromParent: false, text: "Спасибо, сообщение получили. Ответим здесь же, как только сможем."))
+        chat.append(ChatLine(fromParent: false, text: "Спасибо, сообщение получили. Ответим здесь же, как только сможем.",
+                             textUz: "Rahmat, xabaringizni oldik. Imkon bo‘lishi bilan shu yerda javob beramiz."))
+    }
+}
+
+enum MoodKind: Int {
+    case sad, tired, calm, happy, delighted
+    init(_ value: Double) {
+        switch value {
+        case ..<0.2: self = .sad
+        case ..<0.4: self = .tired
+        case ..<0.6: self = .calm
+        case ..<0.8: self = .happy
+        default: self = .delighted
+        }
     }
 }
 
 struct MoodPoint: Identifiable {
+    var kind: MoodKind { MoodKind(value) }
     let id = UUID()
     let time: String
     /// 0 — грустный, 1 — в восторге.
     let value: Double
-    let note: String
+    let noteRu: String
+    let noteUz: String
+    var note: String { L(noteRu, noteUz) }
 
     var word: String {
         switch value {
-        case ..<0.2: "Грустит"
-        case ..<0.4: "Устал"
-        case ..<0.6: "Спокойный"
-        case ..<0.8: "Весёлый"
-        default: "В восторге"
+        case ..<0.2: L("Грустит", "Xafa")
+        case ..<0.4: L("Устал", "Charchagan")
+        case ..<0.6: L("Спокойный", "Xotirjam")
+        case ..<0.8: L("Весёлый", "Quvnoq")
+        default: L("В восторге", "Juda xursand")
         }
     }
 }
@@ -165,23 +184,27 @@ struct ChatLine: Identifiable, Equatable {
     let id = UUID()
     let fromParent: Bool
     let text: String
+    var textUz: String? = nil
     var note: String? = nil
+    var shown: String { L(text, textUz ?? text) }
 }
 
 /// Пример для показа без сервера и для картинок в сборке.
 @MainActor
 enum Demo {
+    static let hello = ("Здравствуйте! Это поддержка AiQcha. Чем помочь?", "Assalomu alaykum! Bu AiQcha yordam xizmati. Qanday yordam bera olamiz?")
     static func fill(_ s: Store) {
         s.demo = true
         s.mood = [
-            MoodPoint(time: "09:30", value: 0.86, note: "Смеялся, когда считали яблоки"),
-            MoodPoint(time: "18:00", value: 0.62, note: "К вечеру немного устал, но игру с рыбками доиграл"),
+            MoodPoint(time: "09:30", value: 0.86, noteRu: "Смеялся, когда считали яблоки", noteUz: "Olmalarni sanaganda kuldi"),
+            MoodPoint(time: "18:00", value: 0.62, noteRu: "К вечеру немного устал, но игру с рыбками доиграл", noteUz: "Kechga borib biroz charchadi, lekin baliqchalar o‘yinini oxirigacha o‘ynadi"),
         ]
         if s.chat.isEmpty {
             s.chat = [
-                ChatLine(fromParent: false, text: "Здравствуйте! Это поддержка AiQcha. Чем помочь?"),
-                ChatLine(fromParent: true, text: "Мишка не слышит ребёнка"),
-                ChatLine(fromParent: false, text: "Проверьте, что AiQcha на планшете разрешён микрофон: Настройки → AiQcha → Микрофон. Если включён, напишите модель планшета, посмотрим."),
+                ChatLine(fromParent: false, text: hello.0, textUz: hello.1),
+                ChatLine(fromParent: true, text: "Мишка не слышит ребёнка", textUz: "Ayiqcha bolani eshitmayapti"),
+                ChatLine(fromParent: false, text: "Проверьте, что AiQcha на планшете разрешён микрофон: Настройки → AiQcha → Микрофон. Если включён, напишите модель планшета, посмотрим.",
+                         textUz: "Planshetda AiQcha’ga mikrofon ruxsati berilganini tekshiring: Sozlamalar → AiQcha → Mikrofon. Yoqilgan bo‘lsa, planshet modelini yozing, ko‘rib chiqamiz."),
             ]
         }
         s.packs = [

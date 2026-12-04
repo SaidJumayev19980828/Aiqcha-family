@@ -5,24 +5,25 @@ import SwiftUI
 struct LoginScreen: View {
     @EnvironmentObject var store: Store
     var body: some View {
+        let _ = store.lang
         VStack(alignment: .leading, spacing: 0) {
             ZStack(alignment: .topLeading) {
                 Ink.sky
                 VStack(alignment: .leading, spacing: 0) {
                     Text("AiQcha").font(.golos(30, .heavy)).foregroundStyle(Ink.ink)
-                    Text("для мам и пап").font(.golos(19, .medium)).foregroundStyle(Ink.blue)
+                    Text(L("для мам и пап", "ota-onalar uchun")).font(.golos(19, .medium)).foregroundStyle(Ink.blue)
                 }
                 .padding(.leading, 24).padding(.top, 24)
                 Picture(name: "bear_full").scaledToFit()
                     .frame(width: 200)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .padding(.trailing, 18)
-                    .accessibilityLabel("Мишка AiQcha")
+                    .accessibilityLabel(L("Мишка AiQcha", "AiQcha Ayiqchasi"))
             }
             .frame(height: 380)
             .clipped()
 
-            Text("Здесь видно, чему Мишка учит вашего ребёнка и как у него получается.")
+            Text(L("Здесь видно, чему Мишка учит вашего ребёнка и как у него получается.", "Bu yerda Ayiqcha farzandingizga nimani o‘rgatayotgani va natijalari ko‘rinadi."))
                 .font(.golos(17)).foregroundStyle(Ink.muted).lineSpacing(3)
                 .padding(.horizontal, 24).padding(.top, 22)
 
@@ -30,7 +31,7 @@ struct LoginScreen: View {
 
             VStack(spacing: 10) {
                 Button { store.signIn("apple") } label: {
-                    Label("Войти через Apple", systemImage: "apple.logo").font(.golos(16, .semibold))
+                    Label(L("Войти через Apple", "Apple orqali kirish"), systemImage: "apple.logo").font(.golos(16, .semibold))
                         .foregroundStyle(Ink.paper).frame(maxWidth: .infinity, minHeight: 54)
                         .background(Capsule().fill(Ink.ink))
                 }
@@ -40,7 +41,7 @@ struct LoginScreen: View {
                     OutlineButton(title: "Telegram") { store.signIn("telegram") }
                 }
                 NavigationLink { EmailLoginScreen() } label: {
-                    Text("Войти по почте").font(.golos(16, .semibold)).foregroundStyle(Ink.ink)
+                    Text(L("Войти по почте", "Pochta orqali kirish")).font(.golos(16, .semibold)).foregroundStyle(Ink.ink)
                         .underline(true, color: Ink.honey)
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
@@ -60,19 +61,20 @@ struct EmailLoginScreen: View {
     private var emailOK: Bool { email.contains("@") && email.contains(".") }
 
     var body: some View {
+        let _ = store.lang
         Screen(back: true) {
-            Text("Вход по почте").font(.golos(32, .heavy)).foregroundStyle(Ink.ink)
-            Text("Пароль не нужен: каждый раз пришлём новый код.").font(.golos(16)).foregroundStyle(Ink.muted).padding(.top, 6)
-            LineField(label: "Почта", placeholder: "name@gmail.com", text: $email, keyboard: .emailAddress).padding(.top, 26)
+            Text(L("Вход по почте", "Pochta orqali kirish")).font(.golos(32, .heavy)).foregroundStyle(Ink.ink)
+            Text(L("Пароль не нужен: каждый раз пришлём новый код.", "Parol kerak emas: har safar yangi kod yuboramiz.")).font(.golos(16)).foregroundStyle(Ink.muted).padding(.top, 6)
+            LineField(label: L("Почта", "Pochta"), placeholder: "name@gmail.com", text: $email, keyboard: .emailAddress).padding(.top, 26)
             if sent {
-                LineField(label: "Код из письма", placeholder: "6 цифр", text: $code, keyboard: .numberPad).padding(.top, 22)
-                Text("Письма нет? Проверьте «Спам».").font(.golos(14)).foregroundStyle(Ink.muted).padding(.top, 8)
-                InkButton(title: "Войти", enabled: code.filter(\.isNumber).count == 6) {
+                LineField(label: L("Код из письма", "Xatdagi kod"), placeholder: L("6 цифр", "6 ta raqam"), text: $code, keyboard: .numberPad).padding(.top, 22)
+                Text(L("Письма нет? Проверьте «Спам».", "Xat kelmadimi? «Spam»ni tekshiring.")).font(.golos(14)).foregroundStyle(Ink.muted).padding(.top, 8)
+                InkButton(title: L("Войти", "Kirish"), enabled: code.filter(\.isNumber).count == 6) {
                     store.signIn("email", email: email.trimmingCharacters(in: .whitespaces))
                 }
                 .padding(.top, 28)
             } else {
-                InkButton(title: "Получить код", enabled: emailOK) { sent = true }.padding(.top, 28)
+                InkButton(title: L("Получить код", "Kod olish"), enabled: emailOK) { sent = true }.padding(.top, 28)
             }
         }
     }
@@ -81,8 +83,9 @@ struct EmailLoginScreen: View {
 // MARK: Знакомство: ребёнок → как вести занятия → подключить Мишку
 
 struct StepLabel: View {
+    @EnvironmentObject var store: Store
     let n: Int
-    var body: some View { Text("Шаг \(n) из 3").font(.golos(14)).foregroundStyle(Ink.muted) }
+    var body: some View { let _ = store.lang; Text(L("Шаг \(n) из 3", "3 qadamdan \(n)-qadam")).font(.golos(14)).foregroundStyle(Ink.muted) }
 }
 
 struct IntroduceScreen: View {
@@ -93,12 +96,12 @@ struct IntroduceScreen: View {
     var body: some View {
         Screen {
             StepLabel(n: 1).padding(.top, 12)
-            Text("Знакомство").font(.golos(32, .heavy)).foregroundStyle(Ink.ink).padding(.top, 4)
-            Text("Расскажите Мишке, с кем он будет заниматься.").font(.golos(16)).foregroundStyle(Ink.muted).padding(.top, 6)
+            Text(L("Знакомство", "Tanishuv")).font(.golos(32, .heavy)).foregroundStyle(Ink.ink).padding(.top, 4)
+            Text(L("Расскажите Мишке, с кем он будет заниматься.", "Ayiqchaga kim bilan shug‘ullanishini ayting.")).font(.golos(16)).foregroundStyle(Ink.muted).padding(.top, 6)
 
-            LineField(label: "Как Мишке звать ребёнка", placeholder: "Имя или прозвище", text: $name).padding(.top, 28)
+            LineField(label: L("Как Мишке звать ребёнка", "Ayiqcha bolani nima deb chaqirsin"), placeholder: L("Имя или прозвище", "Ism yoki erkalash nomi"), text: $name).padding(.top, 28)
 
-            SectionTitle(text: "Год рождения")
+            SectionTitle(text: L("Год рождения", "Tug‘ilgan yili"))
             HStack {
                 Text(String(store.birthYear)).font(.golos(30, .heavy)).foregroundStyle(Ink.ink)
                 Spacer()
@@ -106,11 +109,11 @@ struct IntroduceScreen: View {
             }
             .padding(.top, 6)
 
-            SectionTitle(text: "Язык Мишки")
+            SectionTitle(text: L("Язык приложения и Мишки", "Ilova va Ayiqcha tili"))
             Chips(items: [("ru", "Русский"), ("uz", "O‘zbekcha")], selected: store.lang) { store.lang = $0 }
 
             NavigationLink { ModeScreen() } label: {
-                Text("Дальше").font(.golos(16, .semibold)).foregroundStyle(Ink.paper)
+                Text(L("Дальше", "Keyingi")).font(.golos(16, .semibold)).foregroundStyle(Ink.paper)
                     .frame(maxWidth: .infinity, minHeight: 54)
                     .background(Capsule().fill(Ink.ink.opacity(name.trimmingCharacters(in: .whitespaces).isEmpty ? 0.25 : 1)))
             }
@@ -118,7 +121,7 @@ struct IntroduceScreen: View {
             .simultaneousGesture(TapGesture().onEnded { store.nickname = name.trimmingCharacters(in: .whitespaces) })
             .padding(.top, 36)
 
-            Button("Посмотреть пример") { store.nickname = "Амир"; store.enterDemo(); store.onboarded = true }
+            Button(L("Посмотреть пример", "Namunani ko‘rish")) { store.nickname = "Амир"; store.enterDemo(); store.onboarded = true }
                 .font(.golos(15, .semibold)).foregroundStyle(Ink.muted)
                 .frame(maxWidth: .infinity, minHeight: 44).padding(.top, 4)
         }
@@ -131,18 +134,18 @@ struct ModeScreen: View {
     var body: some View {
         Screen(back: true) {
             StepLabel(n: 2)
-            Text("Как вести занятия").font(.golos(32, .heavy)).foregroundStyle(Ink.ink).padding(.top, 4)
-            Text("Это можно поменять в любой момент во вкладке «План».").font(.golos(16)).foregroundStyle(Ink.muted).padding(.top, 6)
+            Text(L("Как вести занятия", "Mashg‘ulotlarni qanday yuritamiz")).font(.golos(32, .heavy)).foregroundStyle(Ink.ink).padding(.top, 4)
+            Text(L("Это можно поменять в любой момент во вкладке «План».", "Buni istalgan payt «Reja» bo‘limida o‘zgartirish mumkin.")).font(.golos(16)).foregroundStyle(Ink.muted).padding(.top, 6)
 
-            option(on: !store.aiMode, title: "Сам настрою", ai: false,
-                   text: "Вы выбираете пакет, минуты и дни. Мишка проводит занятия по вашему плану.") { store.aiMode = false }
+            option(on: !store.aiMode, title: L("Сам настрою", "O‘zim sozlayman"), ai: false,
+                   text: L("Вы выбираете пакет, минуты и дни. Мишка проводит занятия по вашему плану.", "Paket, daqiqalar va kunlarni o‘zingiz tanlaysiz. Ayiqcha mashg‘ulotlarni sizning rejangiz bo‘yicha o‘tkazadi.")) { store.aiMode = false }
                 .padding(.top, 26)
-            option(on: store.aiMode, title: "Пусть Мишка решает", ai: true,
-                   text: "Мишка сам подстраивает план под ребёнка и вечером пишет итог дня.") { store.aiMode = true }
+            option(on: store.aiMode, title: L("Пусть Мишка решает", "Ayiqcha o‘zi hal qilsin"), ai: true,
+                   text: L("Мишка сам подстраивает план под ребёнка и вечером пишет итог дня.", "Ayiqcha rejani bolaga o‘zi moslaydi va kechqurun kun xulosasini yozadi.")) { store.aiMode = true }
                 .padding(.top, 12)
 
             NavigationLink { PairScreen() } label: {
-                Text("Дальше").font(.golos(16, .semibold)).foregroundStyle(Ink.paper)
+                Text(L("Дальше", "Keyingi")).font(.golos(16, .semibold)).foregroundStyle(Ink.paper)
                     .frame(maxWidth: .infinity, minHeight: 54).background(Capsule().fill(Ink.ink))
             }
             .padding(.top, 36)
@@ -178,16 +181,17 @@ struct PairScreen: View {
     var settingsMode = false
 
     var body: some View {
+        let _ = store.lang
         Screen(back: true) {
             if !settingsMode { StepLabel(n: 3) }
-            Text("Подключите Мишку").font(.golos(32, .heavy)).foregroundStyle(Ink.ink).padding(.top, 4)
-            Text("Мишка живёт в приложении AiQcha на планшете или телефоне ребёнка.").font(.golos(16)).foregroundStyle(Ink.muted).lineSpacing(2).padding(.top, 6)
+            Text(L("Подключите Мишку", "Ayiqchani ulang")).font(.golos(32, .heavy)).foregroundStyle(Ink.ink).padding(.top, 4)
+            Text(L("Мишка живёт в приложении AiQcha на планшете или телефоне ребёнка.", "Ayiqcha bolaning planshetidagi yoki telefonidagi AiQcha ilovasida yashaydi.")).font(.golos(16)).foregroundStyle(Ink.muted).lineSpacing(2).padding(.top, 6)
 
             HStack(alignment: .bottom, spacing: 0) {
                 VStack(alignment: .leading, spacing: 14) {
-                    step(1, "Скачайте AiQcha на устройство ребёнка")
-                    step(2, "Откройте: Мишка покажет 6 цифр")
-                    step(3, "Введите их здесь")
+                    step(1, L("Скачайте AiQcha на устройство ребёнка", "Bola qurilmasiga AiQcha’ni yuklab oling"))
+                    step(2, L("Откройте: Мишка покажет 6 цифр", "Oching: Ayiqcha 6 ta raqam ko‘rsatadi"))
+                    step(3, L("Введите их здесь", "Ularni shu yerga kiriting"))
                 }
                 .padding(.bottom, 18)
                 Spacer(minLength: 8)
@@ -198,15 +202,15 @@ struct PairScreen: View {
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             .padding(.top, 22)
 
-            LineField(label: "6 цифр с экрана Мишки", placeholder: "000 000", text: $code, keyboard: .numberPad).padding(.top, 24)
-            if wrong { Text("Нужно ровно 6 цифр.").font(.golos(14, .medium)).foregroundStyle(Ink.red).padding(.top, 6) }
+            LineField(label: L("6 цифр с экрана Мишки", "Ayiqcha ekranidagi 6 ta raqam"), placeholder: "000 000", text: $code, keyboard: .numberPad).padding(.top, 24)
+            if wrong { Text(L("Нужно ровно 6 цифр.", "Aynan 6 ta raqam kerak.")).font(.golos(14, .medium)).foregroundStyle(Ink.red).padding(.top, 6) }
 
-            InkButton(title: "Подключить", enabled: !code.isEmpty) {
+            InkButton(title: L("Подключить", "Ulash"), enabled: !code.isEmpty) {
                 if store.pair(code: code) { finish() } else { wrong = true }
             }
             .padding(.top, 26)
             if !settingsMode {
-                Button("Подключу позже") { finish() }
+                Button(L("Подключу позже", "Keyinroq ulayman")) { finish() }
                     .font(.golos(15, .semibold)).foregroundStyle(Ink.muted)
                     .frame(maxWidth: .infinity, minHeight: 44).padding(.top, 4)
             }

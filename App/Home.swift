@@ -13,9 +13,17 @@ extension Store {
     var currentPack: PackSummary? { packs.first { $0.slug == settings.packSlug } }
 }
 
-private let dayShort = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
-private let dayFull = ["Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"]
-private let months = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"]
+private var dayShort: [String] {
+    Lang.uz ? ["Du", "Se", "Ch", "Pa", "Ju", "Sh", "Ya"] : ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
+}
+private var dayFull: [String] {
+    Lang.uz ? ["Dushanba", "Seshanba", "Chorshanba", "Payshanba", "Juma", "Shanba", "Yakshanba"]
+            : ["Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"]
+}
+private var months: [String] {
+    Lang.uz ? ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr"]
+            : ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"]
+}
 
 // MARK: Сегодня
 
@@ -33,18 +41,19 @@ struct TodayScreen: View {
     var dateLine: String {
         let c = Calendar.current, now = Date.now
         let wd = (c.component(.weekday, from: now) + 5) % 7
-        return "\(dayFull[wd]), \(c.component(.day, from: now)) \(months[c.component(.month, from: now) - 1])"
+        let day = c.component(.day, from: now), month = months[c.component(.month, from: now) - 1]
+        return Lang.uz ? "\(dayFull[wd]), \(day)-\(month)" : "\(dayFull[wd]), \(day) \(month)"
     }
 
     /// Слова Мишки. Настоящий итог от ИИ придёт с сервера; без него — простая сводка.
     var note: (head: String, text: String, ai: Bool) {
         if store.demo && store.aiMode {
-            return ("Впервые сам посчитал до трёх!", "С двойкой пока путается, завтра повторим в игре.", true)
+            return (L("Впервые сам посчитал до трёх!", "Birinchi marta o‘zi uchgacha sanadi!"), L("С двойкой пока путается, завтра повторим в игре.", "2 raqamida hali adashyapti, ertaga o‘yinda takrorlaymiz."), true)
         }
-        let learn = store.learning.map { "Сейчас учим: " + store.title($0.titleRu, $0.titleUz).lowercased() + "." } ?? ""
-        if total == 0 { return ("Сегодня выходной", "Мишка отдыхает и ждёт завтра.", false) }
-        if done == total { return ("Все занятия на сегодня пройдены!", learn, false) }
-        return ("Сегодня \(done) из \(total)", learn, false)
+        let learn = store.learning.map { L("Сейчас учим: ", "Hozir o‘rganyapmiz: ") + store.title($0.titleRu, $0.titleUz).lowercased() + "." } ?? ""
+        if total == 0 { return (L("Сегодня выходной", "Bugun dam olish kuni"), L("Мишка отдыхает и ждёт завтра.", "Ayiqcha dam olyapti va ertani kutyapti."), false) }
+        if done == total { return (L("Все занятия на сегодня пройдены!", "Bugungi barcha mashg‘ulotlar o‘tildi!"), learn, false) }
+        return (L("Сегодня \(done) из \(total)", "Bugun \(total) tadan \(done) tasi"), learn, false)
     }
 
     var body: some View {
@@ -54,7 +63,7 @@ struct TodayScreen: View {
                 Spacer()
                 GearLink().padding(.trailing, -8)
             }
-            Text(store.nickname.isEmpty ? "Сегодня" : "\(store.nickname) сегодня")
+            Text(store.nickname.isEmpty ? L("Сегодня", "Bugun") : L("\(store.nickname) сегодня", "\(store.nickname) bugun"))
                 .font(.golos(32, .heavy)).foregroundStyle(Ink.ink).padding(.top, 2)
 
             // Записка от Мишки
@@ -65,7 +74,7 @@ struct TodayScreen: View {
                         Text(note.text).font(.golos(14)).foregroundStyle(Ink.ink).lineSpacing(2).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
                     }
                     HStack(spacing: 6) {
-                        Text(store.aiMode ? "Мишка, 20:00" : "Мишка").font(.golos(13)).foregroundStyle(Ink.muted)
+                        Text(store.aiMode ? L("Мишка, 20:00", "Ayiqcha, 20:00") : L("Мишка", "Ayiqcha")).font(.golos(13)).foregroundStyle(Ink.muted)
                         if note.ai { AITag() }
                     }
                     .padding(.top, 12)
@@ -82,19 +91,19 @@ struct TodayScreen: View {
 
             // Цифры дня
             HStack(spacing: 0) {
-                fact("\(done)", total > 0 ? "занятия из \(total)" : "занятий")
+                fact("\(done)", total > 0 ? L("занятия из \(total)", "\(total) ta mashg‘ulotdan") : L("занятий", "mashg‘ulot"))
                 Rectangle().fill(Ink.line).frame(width: 1)
-                fact("\(minutes)", "минут").padding(.leading, 12)
+                fact("\(minutes)", L("минут", "daqiqa")).padding(.leading, 12)
                 Rectangle().fill(Ink.line).frame(width: 1)
-                fact(store.learning.map { "\($0.position)" } ?? "–", "учим сейчас").padding(.leading, 12)
+                fact(store.learning.map { "\($0.position)" } ?? "–", L("учим сейчас", "hozirgi mavzu")).padding(.leading, 12)
             }
             .fixedSize(horizontal: false, vertical: true)
             .padding(.top, 22)
 
-            MoodCard(points: store.mood, name: store.nickname).padding(.top, 22)
+            MoodCard(points: store.mood).padding(.top, 22)
 
             // Завтра
-            SectionTitle(text: "Завтра", trailing: store.aiMode ? "Мишка уже приготовил" : nil)
+            SectionTitle(text: L("Завтра", "Ertaga"), trailing: store.aiMode ? L("Мишка уже приготовил", "Ayiqcha tayyorlab qo‘ydi") : nil)
             if let sessions = tomorrow?.sessions, !sessions.isEmpty {
                 VStack(alignment: .leading, spacing: 16) {
                     ForEach(Array(sessions.enumerated()), id: \.element.id) { i, s in
@@ -103,7 +112,7 @@ struct TodayScreen: View {
                                 .overlay(Circle().stroke(i == 0 ? Ink.honey : Ink.scarf, lineWidth: 2))
                                 .frame(width: 12, height: 12).padding(.top, 5)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(s.startTime ?? "\(s.slot)-е занятие").font(.golos(14)).foregroundStyle(Ink.muted)
+                                Text(s.startTime ?? L("\(s.slot)-е занятие", "\(s.slot)-mashg‘ulot")).font(.golos(14)).foregroundStyle(Ink.muted)
                                 Text(mainTitle(s)).font(.golos(17, .semibold)).foregroundStyle(Ink.ink)
                             }
                         }
@@ -111,7 +120,7 @@ struct TodayScreen: View {
                 }
                 .padding(.top, 10)
             } else {
-                Text("Выходной: Мишка отдыхает.").font(.golos(16)).foregroundStyle(Ink.muted).padding(.top, 8)
+                Text(L("Выходной: Мишка отдыхает.", "Dam olish kuni: Ayiqcha dam oladi.")).font(.golos(16)).foregroundStyle(Ink.muted).padding(.top, 8)
             }
         }
         .refreshable { await store.load() }
@@ -127,7 +136,7 @@ struct TodayScreen: View {
 
     func mainTitle(_ s: SessionView) -> String {
         let b = s.blocks.first { $0.kind == "LESSON" || $0.kind == "GAME" } ?? s.blocks.first
-        return b.map { store.title($0.titleRu, $0.titleUz) } ?? "Занятие"
+        return b.map { store.title($0.titleRu, $0.titleUz) } ?? L("Занятие", "Mashg‘ulot")
     }
 }
 
@@ -138,15 +147,15 @@ struct PlanScreen: View {
 
     var body: some View {
         Screen {
-            Header(title: "План")
+            Header(title: L("План", "Reja"))
 
             Toggle(isOn: $store.aiMode) {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 8) {
-                        Text("Пусть Мишка решает").font(.golos(17, .semibold)).foregroundStyle(Ink.ink)
+                        Text(L("Пусть Мишка решает", "Ayiqcha o‘zi hal qilsin")).font(.golos(17, .semibold)).foregroundStyle(Ink.ink)
                         AITag()
                     }
-                    Text(store.aiMode ? "Мишка сам меняет план и пишет итоги" : "Выключено: план ведёте вы")
+                    Text(store.aiMode ? L("Мишка сам меняет план и пишет итоги", "Ayiqcha rejani o‘zi o‘zgartiradi va xulosa yozadi") : L("Выключено: план ведёте вы", "O‘chirilgan: rejani o‘zingiz yuritasiz"))
                         .font(.golos(14)).foregroundStyle(Ink.muted)
                 }
             }
@@ -156,15 +165,15 @@ struct PlanScreen: View {
             .overlay(alignment: .bottom) { Hairline() }
             .padding(.top, 14)
 
-            SectionTitle(text: "Учим сейчас")
+            SectionTitle(text: L("Учим сейчас", "Hozir o‘rganyapmiz"))
             NavigationLink { ProgressScreen(pushed: true) } label: {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(store.currentPack.map { store.title($0.titleRu, $0.titleUz) } ?? "Цифры")
+                        Text(store.currentPack.map { store.title($0.titleRu, $0.titleUz) } ?? L("Цифры", "Raqamlar"))
                             .font(.golos(22, .bold)).foregroundStyle(Ink.ink)
                         Spacer()
                         if !store.planUnits.isEmpty {
-                            Text("\(store.knownCount) из \(store.planUnits.count) уже знает").font(.golos(14, .semibold)).foregroundStyle(Ink.honeyDeep)
+                            Text(L("\(store.knownCount) из \(store.planUnits.count) уже знает", "\(store.planUnits.count) tadan \(store.knownCount) tasini biladi")).font(.golos(14, .semibold)).foregroundStyle(Ink.honeyDeep)
                         }
                     }
                     HStack(spacing: 0) {
@@ -185,20 +194,20 @@ struct PlanScreen: View {
             .padding(.top, 10)
 
             NavigationLink { PacksScreen() } label: {
-                Text("Сменить пакет").font(.golos(15, .semibold)).foregroundStyle(Ink.blue).frame(minHeight: 40)
+                Text(L("Сменить пакет", "Paketni almashtirish")).font(.golos(15, .semibold)).foregroundStyle(Ink.blue).frame(minHeight: 40)
             }
 
-            SectionTitle(text: "Сколько в день").padding(.top, -6)
-            Chips(items: [15, 30, 45].map { ($0, "\($0) мин") }, selected: store.settings.dailyMinutes) { m in
+            SectionTitle(text: L("Сколько в день", "Kuniga qancha")).padding(.top, -6)
+            Chips(items: [15, 30, 45].map { ($0, L("\($0) мин", "\($0) daq")) }, selected: store.settings.dailyMinutes) { m in
                 change { $0.dailyMinutes = m }
             }
 
-            SectionTitle(text: "Занятий в день", trailing: "по \(store.sessionMinutes) минут")
-            Chips(items: [(1, "одно"), (2, "два"), (3, "три")], selected: store.settings.sessionsPerDay) { n in
+            SectionTitle(text: L("Занятий в день", "Kuniga mashg‘ulotlar"), trailing: L("по \(store.sessionMinutes) минут", "\(store.sessionMinutes) daqiqadan"))
+            Chips(items: [(1, L("одно", "bitta")), (2, L("два", "ikkita")), (3, L("три", "uchta"))], selected: store.settings.sessionsPerDay) { n in
                 change { $0.sessionsPerDay = n; $0.startTimes = nil }
             }
 
-            SectionTitle(text: "Дни")
+            SectionTitle(text: L("Дни", "Kunlar"))
             HStack(spacing: 5) {
                 ForEach(1...7, id: \.self) { d in
                     let on = store.settings.days.contains(d)
@@ -226,8 +235,8 @@ struct PlanScreen: View {
             NavigationLink { WeekScreen() } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Неделя по дням").font(.golos(17, .semibold)).foregroundStyle(Ink.ink)
-                        Text("Что именно будет в каждом занятии").font(.golos(14)).foregroundStyle(Ink.muted)
+                        Text(L("Неделя по дням", "Hafta kunma-kun")).font(.golos(17, .semibold)).foregroundStyle(Ink.ink)
+                        Text(L("Что именно будет в каждом занятии", "Har bir mashg‘ulotda nima bo‘lishi")).font(.golos(14)).foregroundStyle(Ink.muted)
                     }
                     Spacer()
                     Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.muted)
@@ -255,7 +264,7 @@ struct WeekScreen: View {
 
     var body: some View {
         Screen(back: true) {
-            Text("Неделя").font(.golos(32, .heavy)).foregroundStyle(Ink.ink)
+            Text(L("Неделя", "Hafta")).font(.golos(32, .heavy)).foregroundStyle(Ink.ink)
             if let week = store.week {
                 let sel = min(picked ?? store.todayIndex ?? 0, max(0, week.days.count - 1))
                 HStack(spacing: 2) {
@@ -281,14 +290,14 @@ struct WeekScreen: View {
                 let day = week.days[sel]
                 if day.sessions.isEmpty {
                     VStack(spacing: 6) {
-                        Text("Выходной").font(.golos(20, .bold)).foregroundStyle(Ink.ink)
-                        Text("Мишка отдыхает").font(.golos(15)).foregroundStyle(Ink.muted)
+                        Text(L("Выходной", "Dam olish kuni")).font(.golos(20, .bold)).foregroundStyle(Ink.ink)
+                        Text(L("Мишка отдыхает", "Ayiqcha dam olyapti")).font(.golos(15)).foregroundStyle(Ink.muted)
                     }
                     .frame(maxWidth: .infinity, minHeight: 160)
                 }
                 ForEach(day.sessions) { s in SessionBlock(session: s) }
             } else {
-                Text("Мишка собирает план…").font(.golos(15)).foregroundStyle(Ink.muted).padding(.top, 20)
+                Text(L("Мишка собирает план…", "Ayiqcha reja tuzyapti…")).font(.golos(15)).foregroundStyle(Ink.muted).padding(.top, 20)
             }
         }
         .refreshable { await store.load() }
@@ -298,14 +307,17 @@ struct WeekScreen: View {
 struct SessionBlock: View {
     @EnvironmentObject var store: Store
     let session: SessionView
-    var name: String { ["Первое", "Второе", "Третье"][min(2, max(0, session.slot - 1))] + " занятие" }
+    var name: String {
+        let i = min(2, max(0, session.slot - 1))
+        return Lang.uz ? ["Birinchi", "Ikkinchi", "Uchinchi"][i] + " mashg‘ulot" : ["Первое", "Второе", "Третье"][i] + " занятие"
+    }
     var locked: Bool { ["DONE", "MISSED", "STARTED"].contains(session.status) }
     var status: String {
         switch session.status {
-        case "DONE": "прошло"
-        case "MISSED": "пропущено"
-        case "STARTED": "идёт"
-        default: [session.startTime, "\(session.plannedMinutes) мин"].compactMap { $0 }.joined(separator: ", ")
+        case "DONE": L("прошло", "o‘tdi")
+        case "MISSED": L("пропущено", "o‘tkazib yuborildi")
+        case "STARTED": L("идёт", "ketyapti")
+        default: [session.startTime, L("\(session.plannedMinutes) мин", "\(session.plannedMinutes) daq")].compactMap { $0 }.joined(separator: ", ")
         }
     }
     var body: some View {
@@ -316,7 +328,7 @@ struct SessionBlock: View {
                 HStack(spacing: 12) {
                     Circle().fill(gone ? Ink.line : Ink.kind(b.kind)).frame(width: 8, height: 8).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(Ink.kindName(b.kind) + (b.returning ? ", возвращается" : "")).font(.golos(12, .medium)).foregroundStyle(Ink.muted)
+                        Text(Ink.kindName(b.kind) + (b.returning ? L(", возвращается", ", qaytadi") : "")).font(.golos(12, .medium)).foregroundStyle(Ink.muted)
                         Text(store.title(b.titleRu, b.titleUz)).font(.golos(15, .semibold))
                             .foregroundStyle(gone ? Ink.muted : Ink.ink).strikethrough(gone)
                     }
@@ -327,13 +339,13 @@ struct SessionBlock: View {
                                 Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 16, weight: .medium))
                                     .foregroundStyle(Ink.ink).frame(width: 40, height: 44)
                             }
-                            .buttonStyle(.plain).accessibilityLabel("Заменить на похожее")
+                            .buttonStyle(.plain).accessibilityLabel(L("Заменить на похожее", "O‘xshashiga almashtirish"))
                         }
                         Button { Task { await store.edit(block: b, gone ? "restore" : "remove") } } label: {
                             Image(systemName: gone ? "arrow.uturn.backward" : "xmark").font(.system(size: 14, weight: .medium))
                                 .foregroundStyle(Ink.muted).frame(width: 36, height: 44)
                         }
-                        .buttonStyle(.plain).accessibilityLabel(gone ? "Вернуть" : "Убрать")
+                        .buttonStyle(.plain).accessibilityLabel(gone ? L("Вернуть", "Qaytarish") : L("Убрать", "Olib tashlash"))
                     }
                 }
                 .padding(.vertical, 8)
@@ -349,32 +361,32 @@ struct PacksScreen: View {
     @EnvironmentObject var store: Store
     var body: some View {
         Screen(back: true) {
-            Text("Пакеты").font(.golos(32, .heavy)).foregroundStyle(Ink.ink)
-            Text("Мишка учит один пакет за раз.").font(.golos(16)).foregroundStyle(Ink.muted).padding(.top, 6)
-            SectionTitle(text: "Учим сейчас")
+            Text(L("Пакеты", "Paketlar")).font(.golos(32, .heavy)).foregroundStyle(Ink.ink)
+            Text(L("Мишка учит один пакет за раз.", "Ayiqcha bir vaqtda bitta paketni o‘rgatadi.")).font(.golos(16)).foregroundStyle(Ink.muted).padding(.top, 6)
+            SectionTitle(text: L("Учим сейчас", "Hozir o‘rganyapmiz"))
             ForEach(store.packs.filter { !$0.comingSoon }) { p in
                 let on = p.slug == store.settings.packSlug
                 Button { if !on { store.settings.packSlug = p.slug; Task { await store.saveSettings() } } } label: {
-                    packRow(p, sub: on && !store.planUnits.isEmpty ? "Знает \(store.knownCount) из \(store.planUnits.count)" : "Тем: \(p.unitCount)") {
+                    packRow(p, sub: on && !store.planUnits.isEmpty ? L("Знает \(store.knownCount) из \(store.planUnits.count)", "\(store.planUnits.count) tadan \(store.knownCount) tasini biladi") : L("Тем: \(p.unitCount)", "Mavzular: \(p.unitCount)")) {
                         Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 22)).foregroundStyle(on ? Ink.ink : Ink.line)
                     }
                 }
                 .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
             }
-            SectionTitle(text: "Скоро")
+            SectionTitle(text: L("Скоро", "Tez orada"))
             ForEach(store.packs.filter { $0.comingSoon }) { p in
                 let next = store.settings.nextPackSlug == p.slug
                 Button {
                     store.settings.nextPackSlug = next ? nil : p.slug
                     Task { await store.saveSettings() }
                 } label: {
-                    packRow(p, sub: next ? "Следующий" : "Готовится") {
+                    packRow(p, sub: next ? L("Следующий", "Keyingisi") : L("Готовится", "Tayyorlanmoqda")) {
                         Image(systemName: next ? "bookmark.fill" : "bookmark").font(.system(size: 18)).foregroundStyle(next ? Ink.honeyDeep : Ink.line)
                     }
                 }
                 .buttonStyle(.plain).accessibilityAddTraits(next ? .isSelected : [])
             }
-            Text("Отметьте, что учить дальше. Мишка начнёт, когда текущий пакет закончится.")
+            Text(L("Отметьте, что учить дальше. Мишка начнёт, когда текущий пакет закончится.", "Keyin nimani o‘rganishni belgilang. Joriy paket tugagach, Ayiqcha boshlaydi."))
                 .font(.golos(13)).foregroundStyle(Ink.muted).padding(.top, 12)
         }
     }
@@ -396,13 +408,15 @@ struct PacksScreen: View {
 }
 
 struct PackGlyph: View {
+    @EnvironmentObject var store: Store
     let slug: String
     var body: some View {
+        let _ = store.lang
         Group {
             switch slug {
             case "numbers": Text("123").font(.golos(15, .bold))
             case "colors": HStack(spacing: 3) { ForEach([Ink.red, Ink.honey, Ink.green], id: \.self) { Circle().fill($0).frame(width: 9, height: 9) } }
-            case "letters": Text("АБВ").font(.golos(15, .bold))
+            case "letters": Text(L("АБВ", "ABC")).font(.golos(15, .bold))
             default: Image(systemName: "sparkles")
             }
         }
@@ -418,11 +432,13 @@ struct PackGlyph: View {
 struct ProgressScreen: View {
     @EnvironmentObject var store: Store
     var pushed = false
+    var packName: String { store.currentPack.map { store.title($0.titleRu, $0.titleUz) } ?? L("Цифры", "Raqamlar") }
+    var who: String { store.nickname.isEmpty ? L("ребёнок", "bola") : store.nickname }
 
     var body: some View {
         Screen(back: pushed) {
-            if pushed { Text("Прогресс").font(.golos(32, .heavy)).foregroundStyle(Ink.ink) } else { Header(title: "Прогресс") }
-            Text("Пакет «\(store.currentPack.map { store.title($0.titleRu, $0.titleUz) } ?? "Цифры")»").font(.golos(15)).foregroundStyle(Ink.muted)
+            if pushed { Text(L("Прогресс", "Natijalar")).font(.golos(32, .heavy)).foregroundStyle(Ink.ink) } else { Header(title: L("Прогресс", "Natijalar")) }
+            Text(L("Пакет «\(packName)»", "«\(packName)» paketi")).font(.golos(15)).foregroundStyle(Ink.muted)
 
             let units = store.planUnits
             if !units.isEmpty {
@@ -436,18 +452,18 @@ struct ProgressScreen: View {
             }
 
             if let w = store.report?.week {
-                SectionTitle(text: "Эта неделя")
+                SectionTitle(text: L("Эта неделя", "Shu hafta"))
                 VStack(spacing: 0) {
-                    row("Занятий", "\(w.done) из \(w.total)")
-                    if w.missed > 0 { row("Пропущено", "\(w.missed)") }
+                    row(L("Занятий", "Mashg‘ulotlar"), L("\(w.done) из \(w.total)", "\(w.total) tadan \(w.done) tasi"))
+                    if w.missed > 0 { row(L("Пропущено", "O‘tkazib yuborilgan"), "\(w.missed)") }
                 }
                 .padding(.top, 6)
             }
 
             if store.aiMode && store.demo {
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 6) { Text("Мишка заметил").font(.golos(13)).foregroundStyle(Ink.muted); AITag() }
-                    Text("Утром \(store.nickname.isEmpty ? "ребёнок" : store.nickname) отвечает лучше, чем вечером").font(.golos(17, .semibold)).foregroundStyle(Ink.ink)
+                    HStack(spacing: 6) { Text(L("Мишка заметил", "Ayiqcha payqadi")).font(.golos(13)).foregroundStyle(Ink.muted); AITag() }
+                    Text(L("Утром \(who) отвечает лучше, чем вечером", "Ertalab \(who) kechqurundagidan yaxshiroq javob beradi")).font(.golos(17, .semibold)).foregroundStyle(Ink.ink)
                 }
                 .padding(.horizontal, 18).padding(.vertical, 16)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -456,7 +472,7 @@ struct ProgressScreen: View {
             }
 
             if let back = store.report?.returning, !back.isEmpty {
-                SectionTitle(text: "Вернётся позже")
+                SectionTitle(text: L("Вернётся позже", "Keyinroq qaytadi"))
                 ForEach(back) { r in row(store.title(r.titleRu, r.titleUz), Ink.kindName(r.kind)) }
             }
         }
@@ -465,8 +481,8 @@ struct ProgressScreen: View {
 
     func knownLine(_ units: [PlanReport.Unit]) -> String {
         let known = units.filter { $0.state == "KNOWN" }.map { "\($0.position)" }
-        if known.isEmpty { return "пока ни одной: только начали" }
-        return "из \(units.count) знает уверенно: " + known.joined(separator: ", ")
+        if known.isEmpty { return L("пока ни одной: только начали", "hali bittasini ham emas: endi boshladik") }
+        return L("из \(units.count) знает уверенно: ", "\(units.count) tadan ishonch bilan biladi: ") + known.joined(separator: ", ")
     }
 
     func row(_ title: String, _ value: String) -> some View {
@@ -512,113 +528,282 @@ struct NumberLine: View {
                 Picture(name: "bear_head").scaledToFit().frame(width: 92)
                     .offset(x: x - 46, y: lineY - 124)
                     .accessibilityHidden(true)
-                Text("сейчас учим").font(.golos(15, .semibold)).foregroundStyle(Ink.blue)
+                Text(L("сейчас учим", "hozir o‘rganyapmiz")).font(.golos(15, .semibold)).foregroundStyle(Ink.blue)
                     .fixedSize()
                     .offset(x: x + 50 > g.size.width - 120 ? x - 180 : x + 50, y: lineY - 110)
             }
         }
         .frame(height: 170)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(units.indices.contains(currentIndex) ? "Сейчас учим тему \(units[currentIndex].position) из \(units.count)" : "Прогресс")
+        .accessibilityLabel(units.indices.contains(currentIndex) ? L("Сейчас учим тему \(units[currentIndex].position) из \(units.count)", "Hozir \(units.count) tadan \(units[currentIndex].position)-mavzuni o‘rganyapmiz") : L("Прогресс", "Natijalar"))
     }
 }
 
 
-// MARK: Датчик настроения
+// MARK: Настроение
 
-/// Спидометр настроения: стрелка на пружинке и мордочка, которая улыбается вместе со стрелкой.
+/// Настроение ребёнка: наш Мишка выглядывает из-за холма и сам показывает его.
+/// Радуется — прыгает под конфетти, устал — клюёт носом под луной, грустит — стоит под дождиком.
 struct MoodCard: View {
+    @EnvironmentObject var store: Store
     let points: [MoodPoint]
-    var name: String
-    @State private var needle = 0.5
     @State private var picked: Int?
+    @State private var hopY: CGFloat = 0
 
     var current: MoodPoint? { picked.flatMap { points.indices.contains($0) ? points[$0] : nil } ?? points.last }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center, spacing: 16) {
-                MoodGauge(value: needle, active: current != nil)
-                    .onTapGesture { wiggle() }
-                    .accessibilityElement()
-                    .accessibilityLabel(current.map { "Настроение: \($0.word)" } ?? "Настроение пока неизвестно")
-                    .accessibilityAddTraits(.isButton)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Настроение").font(.golos(13)).foregroundStyle(Ink.muted)
-                    if let c = current {
-                        Text(c.word).font(.golos(24, .heavy)).foregroundStyle(Ink.ink)
-                        Text(c.note).font(.golos(14)).foregroundStyle(Ink.ink.opacity(0.8))
-                            .lineSpacing(2).fixedSize(horizontal: false, vertical: true)
-                    } else {
-                        Text("Пока не знаем").font(.golos(20, .bold)).foregroundStyle(Ink.ink)
-                        Text("Мишка поймёт настроение \(name.isEmpty ? "ребёнка" : name) на первом занятии")
-                            .font(.golos(14)).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
-                    }
+        let _ = store.lang
+        VStack(alignment: .leading, spacing: 0) {
+            MoodScene(kind: current?.kind, hopY: hopY)
+                .frame(height: 176)
+                .contentShape(Rectangle())
+                .onTapGesture { hop() }
+                .accessibilityElement()
+                .accessibilityLabel(current.map { L("Настроение: \($0.word)", "Kayfiyat: \($0.word)") } ?? L("Настроение пока неизвестно", "Kayfiyat hali noma’lum"))
+                .accessibilityAddTraits(.isButton)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(L("Настроение", "Kayfiyat")).font(.golos(13)).foregroundStyle(Ink.muted)
+                if let c = current {
+                    Text(c.word).font(.golos(24, .heavy)).foregroundStyle(Ink.ink)
+                    Text(c.note).font(.golos(14)).foregroundStyle(Ink.muted)
+                        .lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text(L("Пока не знаем", "Hali bilmaymiz")).font(.golos(22, .heavy)).foregroundStyle(Ink.ink)
+                    Text(L("Мишка узнает настроение на первом занятии", "Ayiqcha kayfiyatni birinchi mashg‘ulotda bilib oladi"))
+                        .font(.golos(14)).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer(minLength: 0)
+                if points.count > 1 { sessions.padding(.top, 10) }
             }
-            if points.count > 1 {
-                HStack(spacing: 8) {
-                    ForEach(Array(points.enumerated()), id: \.element.id) { i, p in
-                        let on = (picked ?? points.count - 1) == i
-                        Button { picked = i; swing(to: p.value) } label: {
-                            HStack(spacing: 6) {
-                                MoodFace(value: p.value).frame(width: 22, height: 22)
-                                Text(p.time).font(.golos(13, .semibold)).foregroundStyle(on ? Ink.ink : Ink.muted)
-                            }
-                            .padding(.leading, 6).padding(.trailing, 12).frame(height: 36)
-                            .background(Capsule().fill(on ? Ink.paper : Color.clear))
-                            .overlay(Capsule().stroke(on ? Ink.ink.opacity(0.25) : Ink.line, lineWidth: 1.2))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("\(p.time): \(p.word)").accessibilityAddTraits(on ? .isSelected : [])
-                    }
-                    Spacer(minLength: 0)
-                }
-            }
+            .padding(18)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Ink.field)
         }
-        .padding(18)
-        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Ink.honeySoft))
-        .onAppear { swing(to: current?.value ?? 0.5) }
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Ink.line, lineWidth: 1))
     }
 
-    func swing(to v: Double) {
-        withAnimation(.interpolatingSpring(stiffness: 70, damping: 5)) { needle = v }
+    /// Настроение по занятиям: нажали — Мишка показывает, как было тогда.
+    var sessions: some View {
+        HStack(spacing: 8) {
+            ForEach(Array(points.enumerated()), id: \.element.id) { i, p in
+                let on = (picked ?? points.count - 1) == i
+                Button { picked = i; hop() } label: {
+                    HStack(spacing: 6) {
+                        MoodFace(value: p.value).frame(width: 22, height: 22)
+                        Text(p.time).font(.golos(13, .semibold)).foregroundStyle(on ? Ink.ink : Ink.muted)
+                    }
+                    .padding(.leading, 6).padding(.trailing, 12).frame(height: 36)
+                    .overlay(Capsule().stroke(on ? Ink.ink : Ink.line, lineWidth: on ? 1.5 : 1.2))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(p.time): \(p.word)").accessibilityAddTraits(on ? .isSelected : [])
+            }
+            Spacer(minLength: 0)
+        }
     }
 
-    /// Нажали на спидометр — стрелка дёргается и возвращается.
-    func wiggle() {
-        let target = current?.value ?? 0.5
-        withAnimation(.easeOut(duration: 0.12)) { needle = max(0, target - 0.3) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { swing(to: target) }
+    /// Нажали на Мишку — он подпрыгивает.
+    func hop() {
+        withAnimation(.easeOut(duration: 0.14)) { hopY = -26 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+            withAnimation(.interpolatingSpring(stiffness: 220, damping: 9)) { hopY = 0 }
+        }
     }
 }
 
-struct MoodGauge: View {
-    var value: Double
-    var active: Bool
-    private let size: CGFloat = 132
-    private let colors: [Color] = [Ink.scarf, Color(light: 0x9FC7A2, dark: 0x5E8C64), Ink.green, Ink.honey, Color(light: 0xF08A3C, dark: 0xF39A55)]
+/// Живая картинка с Мишкой. Всё движется от времени, без кадров-картинок.
+struct MoodScene: View {
+    let kind: MoodKind?
+    var hopY: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
-        ZStack(alignment: .top) {
-            ForEach(0..<5, id: \.self) { i in
-                Circle()
-                    .trim(from: 0.5 + Double(i) * 0.1 + 0.006, to: 0.5 + Double(i + 1) * 0.1 - 0.006)
-                    .stroke(colors[i].opacity(active ? 1 : 0.35), style: StrokeStyle(lineWidth: 14, lineCap: .butt))
-                    .frame(width: size - 14, height: size - 14)
-                    .padding(7)
+        TimelineView(.animation(paused: still)) { ctx in
+            GeometryReader { g in
+                scene(t: still ? 0 : ctx.date.timeIntervalSinceReferenceDate, w: g.size.width, h: g.size.height)
             }
-            // стрелка
-            Capsule().fill(Ink.ink)
-                .frame(width: 4, height: size / 2 - 22)
-                .offset(y: 22)
-                .rotationEffect(.degrees((value - 0.5) * 180), anchor: .bottom)
-            Circle().fill(Ink.ink).frame(width: 12, height: 12).offset(y: size / 2 - 6)
-            MoodFace(value: value).frame(width: 30, height: 30).offset(y: size / 2 + 10)
-                .opacity(active ? 1 : 0.4)
         }
-        .frame(width: size, height: size / 2 + 42, alignment: .top)
+        .clipped()
+    }
+
+    private var sky: Color {
+        switch kind {
+        case .delighted: Color(hex: 0xFFD56B)
+        case .happy: Color(hex: 0xAEDBFF)
+        case .calm: Color(hex: 0xC6E6D0)
+        case .tired: Color(hex: 0x2C3760)
+        case .sad: Color(hex: 0x9CAFC2)
+        case nil: Ink.sky
+        }
+    }
+    private var ground: Color {
+        switch kind {
+        case .delighted, .happy, .calm: Color(hex: 0x86C97C)
+        case .tired: Color(hex: 0x1D2747)
+        case .sad: Color(hex: 0x7E92A6)
+        case nil: Color(light: 0xC9DCF0, dark: 0x2A3A4E)
+        }
+    }
+    private var sunny: Bool { kind == .happy || kind == .delighted }
+
+    private func scene(t: Double, w: CGFloat, h: CGFloat) -> some View {
+        ZStack {
+            sky
+            sun(t).position(x: w * 0.15, y: h * 0.3).opacity(sunny ? 1 : 0)
+            moon.position(x: w * 0.85, y: h * 0.26).opacity(kind == .tired ? 1 : 0)
+            stars(t, w, h).opacity(kind == .tired ? 1 : 0)
+            clouds(t, w, h).opacity(kind == .happy || kind == .calm ? 1 : 0)
+            rain(t, w, h).opacity(kind == .sad ? 1 : 0)
+            bear(t, w, h)
+            Ellipse().fill(ground).frame(width: w * 1.5, height: 110).position(x: w / 2, y: h + 21)
+            floaters(t, w, h)
+        }
+        .frame(width: w, height: h)
+        .animation(.easeInOut(duration: 0.45), value: kind)
+    }
+
+    // Мишка: у каждого настроения своё движение.
+    private func motion(_ t: Double) -> (dy: CGFloat, rot: Double, scale: CGFloat) {
+        switch kind {
+        case .delighted: return (CGFloat(-abs(sin(t * 5.5)) * 16), sin(t * 5.5) * 5, 1)
+        case .happy: return (CGFloat(sin(t * 4.4) * -3), sin(t * 2.2) * 6, 1)
+        case .calm: return (0, sin(t * 0.9) * 1.5, CGFloat(1 + sin(t * 1.6) * 0.015))
+        case .tired: return (14, 9 + sin(t * 0.8) * 3, CGFloat(1 + sin(t) * 0.02))
+        case .sad: return (CGFloat(20 + sin(t * 0.9) * 2), -5 + sin(t * 0.7) * 1.5, 1)
+        case nil: return (CGFloat(26 + sin(t * 1.3) * 8), sin(t) * 5, 1)
+        }
+    }
+
+    private func bear(_ t: Double, _ w: CGFloat, _ h: CGFloat) -> some View {
+        let m = motion(t)
+        return Picture(name: "bear_head").scaledToFit().frame(width: 130, height: 169)
+            .scaleEffect(m.scale, anchor: .bottom)
+            .rotationEffect(.degrees(m.rot), anchor: .bottom)
+            .position(x: w / 2, y: h - 70.5 + m.dy + hopY)
+    }
+
+    private func sun(_ t: Double) -> some View {
+        let color = kind == .delighted ? Color(hex: 0xFFF6D8) : Color(hex: 0xFFD24D)
+        return ZStack {
+            ZStack {
+                ForEach(0..<8, id: \.self) { i in
+                    Capsule().fill(color.opacity(0.85)).frame(width: 4, height: 12).offset(y: -38)
+                        .rotationEffect(.degrees(Double(i) * 45))
+                }
+            }
+            .rotationEffect(.degrees(t * 24))
+            Circle().fill(color).frame(width: 46, height: 46)
+        }
+    }
+
+    private var moon: some View {
+        ZStack {
+            Circle().fill(Color(hex: 0xFFE9A8)).frame(width: 40, height: 40)
+            Circle().fill(sky).frame(width: 34, height: 34).offset(x: 10, y: -6)
+        }
+    }
+
+    private static let starSpots: [(CGFloat, CGFloat)] = [(0.08, 0.2), (0.2, 0.42), (0.3, 0.14), (0.42, 0.3), (0.62, 0.12), (0.7, 0.36), (0.92, 0.52), (0.95, 0.12), (0.14, 0.6), (0.78, 0.58)]
+
+    private func stars(_ t: Double, _ w: CGFloat, _ h: CGFloat) -> some View {
+        ForEach(0..<Self.starSpots.count, id: \.self) { i in
+            Circle().fill(Color.white).frame(width: 4, height: 4)
+                .opacity(0.35 + 0.65 * abs(sin(t * 1.4 + Double(i) * 1.7)))
+                .position(x: w * Self.starSpots[i].0, y: h * Self.starSpots[i].1)
+        }
+    }
+
+    private func clouds(_ t: Double, _ w: CGFloat, _ h: CGFloat) -> some View {
+        let x1 = CGFloat(frac(t * 0.02 + 0.15)) * (w + 100) - 50
+        let x2 = CGFloat(frac(t * 0.013 + 0.6)) * (w + 100) - 50
+        return ZStack {
+            Cloud(color: Color.white.opacity(0.95)).position(x: x1, y: h * 0.2)
+            Cloud(color: Color.white.opacity(0.85)).scaleEffect(0.7).position(x: x2, y: h * 0.42)
+        }
+    }
+
+    private func rain(_ t: Double, _ w: CGFloat, _ h: CGFloat) -> some View {
+        ZStack {
+            ForEach(0..<9, id: \.self) { i in
+                let p = frac(t * 0.9 + Double(i) * 0.37)
+                Capsule().fill(Color(hex: 0x54749E)).frame(width: 3, height: 9)
+                    .opacity(1 - p)
+                    .position(x: w / 2 + CGFloat(i - 4) * 14, y: h * 0.24 + CGFloat(p) * h * 0.5)
+            }
+            Cloud(color: Color(hex: 0x6F8296)).scaleEffect(1.5).position(x: w / 2, y: h * 0.14)
+        }
+    }
+
+    @ViewBuilder
+    private func floaters(_ t: Double, _ w: CGFloat, _ h: CGFloat) -> some View {
+        switch kind {
+        case .delighted: confetti(t, w, h)
+        case .happy: hearts(t, w, h)
+        case .tired: snores(t, w, h)
+        case nil: questions(t, w, h)
+        default: EmptyView()
+        }
+    }
+
+    private static let confettiColors: [Color] = [Color(hex: 0xE5533D), Color(hex: 0x3F78B5), Color(hex: 0x4E9E55), Color.white, Color(hex: 0x7FAEDB)]
+
+    private func confetti(_ t: Double, _ w: CGFloat, _ h: CGFloat) -> some View {
+        ForEach(0..<16, id: \.self) { i in
+            let p = frac(t * 0.22 + Double(i) * 0.137)
+            let x = w * CGFloat(frac(Double(i) * 0.618)) + CGFloat(sin(t * 2 + Double(i))) * 8
+            RoundedRectangle(cornerRadius: 1.5).fill(Self.confettiColors[i % 5]).frame(width: 6, height: 9)
+                .rotationEffect(.degrees(t * 140 + Double(i) * 50))
+                .position(x: x, y: CGFloat(p) * (h + 10) - 5)
+        }
+    }
+
+    private static let heartX: [CGFloat] = [-78, 70, -58, 86]
+
+    private func hearts(_ t: Double, _ w: CGFloat, _ h: CGFloat) -> some View {
+        ForEach(0..<4, id: \.self) { i in
+            let p = frac(t * 0.3 + Double(i) * 0.25)
+            Image(systemName: "heart.fill").font(.system(size: i % 2 == 0 ? 14 : 18))
+                .foregroundStyle(Color(hex: 0xF0705A))
+                .opacity(sin(p * .pi))
+                .position(x: w / 2 + Self.heartX[i] + CGFloat(sin(t * 2 + Double(i))) * 4, y: h * 0.78 - CGFloat(p) * h * 0.7)
+        }
+    }
+
+    private func snores(_ t: Double, _ w: CGFloat, _ h: CGFloat) -> some View {
+        ForEach(0..<3, id: \.self) { i in
+            let p = frac(t * 0.35 + Double(i) / 3)
+            Text("z").font(.golos(22, .bold)).foregroundStyle(Color.white)
+                .scaleEffect(CGFloat(0.6 + p * 0.7))
+                .opacity(sin(p * .pi))
+                .position(x: w / 2 + 58 + CGFloat(p) * 30, y: h * 0.46 - CGFloat(p) * 62)
+        }
+    }
+
+    private static let questionSpots: [(CGFloat, CGFloat, Double)] = [(-84, 6, -14), (78, -8, 12), (100, 34, 20)]
+
+    private func questions(_ t: Double, _ w: CGFloat, _ h: CGFloat) -> some View {
+        ForEach(0..<3, id: \.self) { i in
+            Text("?").font(.golos(24, .heavy)).foregroundStyle(Ink.blue)
+                .rotationEffect(.degrees(Self.questionSpots[i].2))
+                .position(x: w / 2 + Self.questionSpots[i].0,
+                          y: h * 0.42 + Self.questionSpots[i].1 + CGFloat(sin(t * 1.6 + Double(i) * 2)) * 5)
+        }
+    }
+
+    private func frac(_ x: Double) -> Double { x - x.rounded(.down) }
+}
+
+struct Cloud: View {
+    var color: Color
+    var body: some View {
+        ZStack {
+            Capsule().fill(color).frame(width: 64, height: 22).offset(y: 8)
+            Circle().fill(color).frame(width: 28, height: 28).offset(x: -12)
+            Circle().fill(color).frame(width: 36, height: 36).offset(x: 8, y: -4)
+        }
+        .frame(width: 70, height: 44)
     }
 }
 

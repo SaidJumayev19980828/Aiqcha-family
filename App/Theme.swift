@@ -1,6 +1,14 @@
 import SwiftUI
 import UIKit
 
+/// Язык интерфейса: русский или узбекский. Меняется вместе с языком Мишки в настройках.
+enum Lang {
+    static var uz = UserDefaults.standard.string(forKey: "lang") == "uz"
+}
+
+/// Строка на текущем языке.
+func L(_ ru: String, _ uz: String) -> String { Lang.uz ? uz : ru }
+
 /// Светлый стиль: почти белый фон, цвета взяты с самого Мишки — мёд (шерсть) и голубой (шарф).
 enum Ink {
     // Каждый цвет — пара: светлая тема / тёмная тема.
@@ -29,11 +37,11 @@ enum Ink {
     }
     static func kindName(_ kind: String) -> String {
         switch kind {
-        case "WARMUP": "Разминка"
-        case "LESSON": "Урок"
-        case "GAME": "Игра"
-        case "STORY": "Сказка"
-        case "CHECK": "Проверка"
+        case "WARMUP": L("Разминка", "Badantarbiya")
+        case "LESSON": L("Урок", "Dars")
+        case "GAME": L("Игра", "O‘yin")
+        case "STORY": L("Сказка", "Ertak")
+        case "CHECK": L("Проверка", "Tekshiruv")
         default: kind
         }
     }
@@ -80,11 +88,13 @@ struct Picture: View {
 
 /// Пометка «ИИ»: показывается рядом со всем, что делает ИИ.
 struct AITag: View {
+    @EnvironmentObject var store: Store
     var body: some View {
-        Text("ИИ").font(.golos(11, .bold)).foregroundStyle(Ink.honeyDeep)
+        let _ = store.lang
+        Text(L("ИИ", "SI")).font(.golos(11, .bold)).foregroundStyle(Ink.honeyDeep)
             .padding(.horizontal, 5).padding(.vertical, 1)
             .overlay(RoundedRectangle(cornerRadius: 6).stroke(Ink.honey, lineWidth: 1.5))
-            .accessibilityLabel("Работает ИИ")
+            .accessibilityLabel(L("Работает ИИ", "Sun’iy intellekt ishlaydi"))
     }
 }
 
@@ -102,12 +112,14 @@ struct Header: View {
 }
 
 struct GearLink: View {
+    @EnvironmentObject var store: Store
     var body: some View {
+        let _ = store.lang
         NavigationLink { SettingsScreen() } label: {
             Image(systemName: "gearshape").font(.system(size: 21, weight: .regular)).foregroundStyle(Ink.ink)
                 .frame(width: 44, height: 44)
         }
-        .accessibilityLabel("Настройки")
+        .accessibilityLabel(L("Настройки", "Sozlamalar"))
     }
 }
 
@@ -222,7 +234,7 @@ struct InkToggleStyle: ToggleStyle {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityValue(configuration.isOn ? "включено" : "выключено")
+        .accessibilityValue(configuration.isOn ? L("включено", "yoqilgan") : L("выключено", "o‘chirilgan"))
     }
 }
 
@@ -239,9 +251,11 @@ struct BearAvatar: View {
 }
 
 struct BackLink: View {
+    @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var dismiss
-    var title = "Назад"
+    var title = L("Назад", "Orqaga")
     var body: some View {
+        let _ = store.lang
         Button { dismiss() } label: {
             HStack(spacing: 6) {
                 Image(systemName: "chevron.left").font(.system(size: 15, weight: .semibold))
