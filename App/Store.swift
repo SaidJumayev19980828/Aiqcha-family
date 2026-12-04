@@ -29,10 +29,6 @@ final class Store: ObservableObject {
 
     @Published var chat: [ChatLine] = []
 
-    /// Настроение ребёнка за сегодня: Мишка замечает его на занятиях (улыбки, голос, охота играть).
-    /// Пока это приходит только в примере; приложение Мишки будет присылать это на сервер.
-    @Published var mood: [MoodPoint] = []
-
     /// Тема: «light», «dark» или «system» (как на телефоне).
     @Published var appearance = Store.saved.string(forKey: "appearance") ?? "light" { didSet { Self.saved.set(appearance, forKey: "appearance") } }
     var colorScheme: ColorScheme? { appearance == "dark" ? .dark : appearance == "light" ? .light : nil }
@@ -146,40 +142,6 @@ final class Store: ObservableObject {
     }
 }
 
-enum MoodKind: Int {
-    case sad, tired, calm, happy, delighted
-    init(_ value: Double) {
-        switch value {
-        case ..<0.2: self = .sad
-        case ..<0.4: self = .tired
-        case ..<0.6: self = .calm
-        case ..<0.8: self = .happy
-        default: self = .delighted
-        }
-    }
-}
-
-struct MoodPoint: Identifiable {
-    var kind: MoodKind { MoodKind(value) }
-    let id = UUID()
-    let time: String
-    /// 0 — грустный, 1 — в восторге.
-    let value: Double
-    let noteRu: String
-    let noteUz: String
-    var note: String { L(noteRu, noteUz) }
-
-    var word: String {
-        switch value {
-        case ..<0.2: L("Грустит", "Xafa")
-        case ..<0.4: L("Устал", "Charchagan")
-        case ..<0.6: L("Спокойный", "Xotirjam")
-        case ..<0.8: L("Весёлый", "Quvnoq")
-        default: L("В восторге", "Juda xursand")
-        }
-    }
-}
-
 struct ChatLine: Identifiable, Equatable {
     let id = UUID()
     let fromParent: Bool
@@ -195,10 +157,6 @@ enum Demo {
     static let hello = ("Здравствуйте! Это поддержка AiQcha. Чем помочь?", "Assalomu alaykum! Bu AiQcha yordam xizmati. Qanday yordam bera olamiz?")
     static func fill(_ s: Store) {
         s.demo = true
-        s.mood = [
-            MoodPoint(time: "09:30", value: 0.86, noteRu: "Смеялся, когда считали яблоки", noteUz: "Olmalarni sanaganda kuldi"),
-            MoodPoint(time: "18:00", value: 0.62, noteRu: "К вечеру немного устал, но игру с рыбками доиграл", noteUz: "Kechga borib biroz charchadi, lekin baliqchalar o‘yinini oxirigacha o‘ynadi"),
-        ]
         if s.chat.isEmpty {
             s.chat = [
                 ChatLine(fromParent: false, text: hello.0, textUz: hello.1),

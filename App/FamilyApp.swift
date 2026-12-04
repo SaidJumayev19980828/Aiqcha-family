@@ -41,7 +41,6 @@ enum Shots {
             case "week": NavigationStack { WeekScreen() }
             case "packs": NavigationStack { PacksScreen() }
             case "settings": NavigationStack { SettingsScreen() }
-            case "mood-sad", "mood-tired", "mood-calm", "mood-delighted", "mood-none": MoodPreview()
             default: MainTabs(tab: .today)
             }
         }
@@ -56,22 +55,6 @@ enum Shots {
             store.deviceName = "iPad"
             store.aiMode = !["plan", "mode"].contains(base)
             if base != "intro" { Demo.fill(store) }
-            if base.hasPrefix("mood-") {
-                let values: [String: Double] = ["mood-sad": 0.1, "mood-tired": 0.3, "mood-calm": 0.5, "mood-delighted": 0.9]
-                store.mood = values[base].map { [MoodPoint(time: "09:30", value: $0, noteRu: "Пример для проверки", noteUz: "Tekshirish uchun namuna")] } ?? []
-            }
         }
-    }
-}
-
-/// Только для проверочных картинок: карточка настроения отдельно.
-struct MoodPreview: View {
-    @EnvironmentObject var store: Store
-    var body: some View {
-        VStack {
-            MoodCard(points: store.mood).padding(24)
-            Spacer()
-        }
-        .background(Ink.paper.ignoresSafeArea())
     }
 }
