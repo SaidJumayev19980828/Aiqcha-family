@@ -60,7 +60,7 @@ struct TodayScreen: View {
             // Записка от Мишки
             ZStack(alignment: .bottomTrailing) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(note.head).font(.hand(28)).foregroundStyle(Ink.ink).lineSpacing(-4).fixedSize(horizontal: false, vertical: true)
+                    Text(note.head).font(.hand(28)).foregroundStyle(Ink.ink).fixedSize(horizontal: false, vertical: true)
                     HandUnderline().stroke(Ink.honey, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                         .frame(width: 110, height: 12).padding(.top, 2)
                     if !note.text.isEmpty {
