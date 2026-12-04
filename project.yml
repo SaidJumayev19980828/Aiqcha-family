@@ -13,6 +13,9 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: AiQcha Family
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
         UILaunchScreen: {}
         UIAppFonts: [GolosText-Regular.ttf, GolosText-Medium.ttf, GolosText-SemiBold.ttf, GolosText-Bold.ttf, GolosText-ExtraBold.ttf]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
@@ -23,7 +26,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.aiqcha.parents
         TARGETED_DEVICE_FAMILY: "1"
-        MARKETING_VERSION: "0.1"
+        MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: 2ZSYN4V8JS

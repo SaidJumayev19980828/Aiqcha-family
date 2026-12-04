@@ -37,6 +37,9 @@ jobs:
             xcrun simctl terminate "$DEVICE" com.aiqcha.parents || true
             n=$((n+1))
           done
+          # Домашний экран симулятора: виден ли значок приложения.
+          sleep 3
+          xcrun simctl io "$DEVICE" screenshot shots/$n-home.png
       - name: The whole project for a Mac
         run: zip -qr family-mac.zip App AiqchaFamily.xcodeproj project.yml README.md
       - name: Publish the Mac project to the mac branch
@@ -52,6 +55,16 @@ jobs:
           mkdir -p out && cd out
           for f in ../shots/*.png; do [ -f "$f" ] && sips -s format jpeg -s formatOptions 70 -Z 1400 "$f" --out "$(basename "${f%.png}").jpg" >/dev/null; done
           grep -E "error:|BUILD" ../build.log | head -80 > build-summary.txt || true
+          # Для выгрузки в TestFlight: значок собран, версия и нужные ключи на месте.
+          APP=../build/Build/Products/Debug-iphonesimulator/AiqchaFamily.app
+          {
+            echo "--- icon and asset warnings in the build log"
+            grep -i -E "warning:.*(icon|asset|privacy)" ../build.log | head -20 || true
+            echo "--- in the app"
+            ls "$APP" | grep -i -E "AppIcon|Assets.car|PrivacyInfo" || true
+            echo "--- Info.plist"
+            plutil -p "$APP/Info.plist" | grep -E "CFBundleIcon|AppIcon|CFBundleShortVersionString|CFBundleVersion|ITSAppUsesNonExemptEncryption|UIDeviceFamily|UILaunchScreen|UISupportedInterfaceOrientations|UIInterfaceOrientation|NSLocalNetwork|NSAllowsLocalNetworking|MinimumOSVersion|CFBundleDisplayName|CFBundleIdentifier" || true
+          } >> build-summary.txt 2>&1
           git init -q -b ci-shots
           git add -A
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Screenshots for ${GITHUB_SHA::7}"
