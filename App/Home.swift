@@ -15,8 +15,13 @@ extension Store {
         guard p.count == 3, (1...12).contains(p[1]) else { return nil }
         let month = months[p[1] - 1]
         let thisYear = Calendar(identifier: .gregorian).component(.year, from: .now)
-        if p[0] == thisYear { return lang == "uz" ? "\(p[2])-\(month)" : "\(p[2]) \(month)" }
-        return lang == "uz" ? "\(p[0])-yil \(p[2])-\(month)" : "\(p[2]) \(month) \(p[0])"
+        let year: Int = p[0], day: Int = p[2]
+        if lang == "uz" {
+            let text: String = "\(day)-\(month)"
+            return year == thisYear ? text : "\(year)-yil " + text
+        }
+        let text: String = "\(day) \(month)"
+        return year == thisYear ? text : text + " \(year)"
     }
     /// Последний день подписки, включительно: «по 31 декабря» / «31-dekabrgacha».
     func untilText(_ iso: String) -> String? {
@@ -108,15 +113,23 @@ struct TodayScreen: View {
     var done: Int { sessions.filter { $0.status == "DONE" }.count }
     var total: Int { sessions.count }
     var running: Bool { sessions.contains { $0.status == "STARTED" } }
+    /// Пока план не пришёл, вместо нулей — прочерк.
+    var doneText: String { store.week == nil ? "–" : String(done) }
+    var minutesText: String { store.week == nil ? "–" : String(minutes) }
     /// Минуты законченных занятий — по плану: сколько занятие шло на самом деле, сервер не сообщает.
     var minutes: Int { sessions.filter { $0.status == "DONE" }.reduce(0) { $0 + $1.plannedMinutes } }
     /// Что ребёнок сегодня пропустил или от чего отказался — как сообщил Мишка.
     var skippedLine: String {
-        let kinds = sessions.flatMap { $0.blocks }.filter { $0.status == "SKIPPED" || $0.status == "REFUSED" }.map { Ink.kindName($0.kind).lowercased() }
+        var kinds: [String] = []
+        for session in sessions {
+            for block in session.blocks where block.status == "SKIPPED" || block.status == "REFUSED" {
+                let kind: String = Ink.kindName(block.kind).lowercased()
+                if !kinds.contains(kind) { kinds.append(kind) }
+            }
+        }
         if kinds.isEmpty { return "" }
-        var seen: [String] = []
-        for k in kinds where !seen.contains(k) { seen.append(k) }
-        return L("Пропущено: \(seen.joined(separator: ", ")). Вернётся в другой день.", "O‘tkazib yuborildi: \(seen.joined(separator: ", ")). Boshqa kuni qaytadi.")
+        let list: String = kinds.joined(separator: ", ")
+        return L("Пропущено: \(list). Вернётся в другой день.", "O‘tkazib yuborildi: \(list). Boshqa kuni qaytadi.")
     }
     var dateLine: String {
         let c = Calendar.current, now = Date.now
@@ -132,7 +145,11 @@ struct TodayScreen: View {
             return (L("Впервые сам посчитал до трёх!", "Birinchi marta o‘zi uchgacha sanadi!"), L("С двойкой пока путается, завтра повторим в игре.", "2 raqamida hali adashyapti, ertaga o‘yinda takrorlaymiz."), true)
         }
         guard store.week != nil else { return (L("Мишка собирает план…", "Ayiqcha reja tuzyapti…"), "", false) }
-        let learn = store.learning.map { L("Сейчас учим: ", "Hozir o‘rganyapmiz: ") + store.title($0.titleRu, $0.titleUz).lowercased() + "." } ?? ""
+        var learn = ""
+        if let u = store.learning {
+            let name: String = store.title(u.titleRu, u.titleUz).lowercased()
+            learn = L("Сейчас учим: ", "Hozir o‘rganyapmiz: ") + name + "."
+        }
         if store.access?.free == true && done == 0 && !running {
             return (L("Занятия по плану ещё не начались", "Reja bo‘yicha mashg‘ulotlar hali boshlanmagan"),
                     L("Сейчас у Мишки демо: бесплатные комнаты. Занятия по плану начнутся вместе с подпиской.", "Hozir Ayiqchada demo: bepul xonalar. Reja bo‘yicha mashg‘ulotlar obuna bilan boshlanadi."), false)
@@ -141,7 +158,8 @@ struct TodayScreen: View {
             if today?.studyDay == true { return (L("На сегодня занятий нет", "Bugunga mashg‘ulot yo‘q"), learn, false) }
             return (L("Сегодня выходной", "Bugun dam olish kuni"), L("Мишка отдыхает и ждёт завтра.", "Ayiqcha dam olyapti va ertani kutyapti."), false)
         }
-        let details = [skippedLine, learn].filter { !$0.isEmpty }.joined(separator: " ")
+        let skipped: String = skippedLine
+        let details: String = skipped.isEmpty ? learn : learn.isEmpty ? skipped : skipped + " " + learn
         if running { return (L("Занятие идёт прямо сейчас", "Mashg‘ulot hozir ketyapti"), details, false) }
         if done == total { return (L("Все занятия на сегодня пройдены!", "Bugungi barcha mashg‘ulotlar o‘tildi!"), details, false) }
         return (L("Сегодня \(done) из \(total)", "Bugun \(total) tadan \(done) tasi"), details, false)
@@ -183,9 +201,9 @@ struct TodayScreen: View {
 
             // Цифры дня
             HStack(spacing: 0) {
-                fact(store.week == nil ? "–" : "\(done)", total > 0 ? L("занятия из \(total)", "\(total) tadan") : L("занятий", "mashg‘ulot"))
+                fact(doneText, total > 0 ? L("занятия из \(total)", "\(total) tadan") : L("занятий", "mashg‘ulot"))
                 Rectangle().fill(Ink.line).frame(width: 1)
-                fact(store.week == nil ? "–" : "\(minutes)", L("минут", "daqiqa")).padding(.leading, 12)
+                fact(minutesText, L("минут", "daqiqa")).padding(.leading, 12)
                 Rectangle().fill(Ink.line).frame(width: 1)
                 fact(store.learning.map { "\($0.position)" } ?? "–", L("учим сейчас", "hozirgi mavzu")).padding(.leading, 12)
             }
@@ -234,9 +252,10 @@ struct TodayScreen: View {
     }
 
     func mainTitle(_ s: SessionView) -> String {
-        let live = s.blocks.filter { $0.status != "REMOVED" }
-        let b = live.first { $0.kind == "LESSON" || $0.kind == "GAME" } ?? live.first
-        return b.map { store.title($0.titleRu, $0.titleUz, kind: $0.kind) } ?? L("Занятие", "Mashg‘ulot")
+        let live: [BlockView] = s.blocks.filter { $0.status != "REMOVED" }
+        let main: BlockView? = live.first { $0.kind == "LESSON" || $0.kind == "GAME" }
+        guard let b = main ?? live.first else { return L("Занятие", "Mashg‘ulot") }
+        return store.title(b.titleRu, b.titleUz, kind: b.kind)
     }
 }
 
@@ -423,14 +442,17 @@ struct SessionBlock: View {
         default: [session.startTime, L("\(session.plannedMinutes) мин", "\(session.plannedMinutes) daq")].compactMap { $0 }.joined(separator: ", ")
         }
     }
-    /// Чем блок закончился у ребёнка — как сообщил Мишка.
-    func outcome(_ b: BlockView) -> String {
+    /// Подпись над названием блока: вид, «возвращается» и чем блок закончился у ребёнка — как сообщил Мишка.
+    func label(_ b: BlockView) -> String {
+        var text: String = Ink.kindName(b.kind)
+        if b.returning { text += L(", возвращается", ", qaytadi") }
         switch b.status {
-        case "DONE": L(", сделано", ", bajarildi")
-        case "SKIPPED": L(", пропущено: вернётся", ", o‘tkazib yuborildi: qaytadi")
-        case "REFUSED": L(", не захотел: сделали замену", ", xohlamadi: almashtirildi")
-        default: ""
+        case "DONE": text += L(", сделано", ", bajarildi")
+        case "SKIPPED": text += L(", пропущено: вернётся", ", o‘tkazib yuborildi: qaytadi")
+        case "REFUSED": text += L(", не захотел: сделали замену", ", xohlamadi: almashtirildi")
+        default: break
         }
+        return text
     }
 
     var body: some View {
@@ -442,7 +464,7 @@ struct SessionBlock: View {
                 HStack(spacing: 12) {
                     Circle().fill(gone ? Ink.line : Ink.kind(b.kind)).frame(width: 8, height: 8).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(Ink.kindName(b.kind) + (b.returning ? L(", возвращается", ", qaytadi") : "") + outcome(b)).font(.golos(12, .medium)).foregroundStyle(Ink.muted)
+                        Text(label(b)).font(.golos(12, .medium)).foregroundStyle(Ink.muted)
                         Text(store.title(b.titleRu, b.titleUz, kind: b.kind)).font(.golos(15, .semibold))
                             .foregroundStyle(gone ? Ink.muted : Ink.ink).strikethrough(gone)
                     }
@@ -566,7 +588,7 @@ struct ProgressScreen: View {
                 .padding(.top, 22)
                 // Сколько раз подряд ребёнок верно прошёл проверку по теме: после трёх тема выучена.
                 if let u = store.learning, u.correctStreak > 0 {
-                    Text(L("\(store.title(u.titleRu, u.titleUz)): верных проверок подряд — \(u.correctStreak) из 3", "\(store.title(u.titleRu, u.titleUz)): ketma-ket to‘g‘ri tekshiruvlar — 3 tadan \(u.correctStreak) tasi"))
+                    Text(streakLine(u))
                         .font(.golos(14)).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 2)
                 }
             } else {
@@ -605,12 +627,24 @@ struct ProgressScreen: View {
             if let back = store.report?.returning, !back.isEmpty {
                 SectionTitle(text: L("Вернётся позже", "Keyinroq qaytadi"))
                 // Справа — день, когда блок вернётся; если сервер его ещё не назначил — вид блока.
-                ForEach(back) { r in
-                    row(store.title(r.titleRu, r.titleUz, kind: r.kind), r.returnsOn.flatMap { store.dayText($0) } ?? Ink.kindName(r.kind))
-                }
+                ForEach(back) { r in row(returningTitle(r), returningWhen(r)) }
             }
         }
         .refreshable { await store.load() }
+    }
+
+    func streakLine(_ u: PlanReport.Unit) -> String {
+        let name: String = store.title(u.titleRu, u.titleUz)
+        return L("\(name): верных проверок подряд — \(u.correctStreak) из 3", "\(name): ketma-ket to‘g‘ri tekshiruvlar — 3 tadan \(u.correctStreak) tasi")
+    }
+
+    func returningTitle(_ r: PlanReport.Returning) -> String {
+        store.title(r.titleRu, r.titleUz, kind: r.kind)
+    }
+
+    func returningWhen(_ r: PlanReport.Returning) -> String {
+        if let day = r.returnsOn, let text = store.dayText(day) { return text }
+        return Ink.kindName(r.kind)
     }
 
     func knownLine(_ units: [PlanReport.Unit]) -> String {

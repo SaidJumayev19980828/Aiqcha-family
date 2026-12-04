@@ -257,7 +257,7 @@ struct SettingsScreen: View {
                         ForEach(sleepTimes, id: \.self) { t in Button(L("с \(t)", "\(t) dan")) { store.setSleep(t) } }
                         Button(L("Не задано", "Belgilanmagan")) { store.setSleep("") }
                     } label: {
-                        Text(store.sleepAt.isEmpty ? L("не задано", "belgilanmagan") : L("с \(store.sleepAt)", "\(store.sleepAt) dan")).font(.golos(15)).foregroundStyle(Ink.muted)
+                        Text(sleepText).font(.golos(15)).foregroundStyle(Ink.muted)
                     }
                 }
                 // Честно о том, дойдёт ли команда до Мишки прямо сейчас.
@@ -279,7 +279,7 @@ struct SettingsScreen: View {
 
             group(L("Звук и язык", "Ovoz va til")) {
                 row(L("Громкость", "Ovoz balandligi")) {
-                    Slider(value: Binding(get: { store.volume }, set: { store.setVolume($0) }), in: 0...1).tint(Ink.ink).frame(width: 140)
+                    Slider(value: volumeBinding, in: 0...1).tint(Ink.ink).frame(width: 140)
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     Text(L("Язык приложения и Мишки", "Ilova va Ayiqcha tili")).font(.golos(16)).foregroundStyle(Ink.ink).padding(.top, 14)
@@ -287,7 +287,7 @@ struct SettingsScreen: View {
                         .padding(.bottom, 12)
                 }
                 .overlay(alignment: .bottom) { Hairline() }
-                Toggle(isOn: Binding(get: { store.music }, set: { store.setMusic($0) })) { Text(L("Музыка в занятиях", "Mashg‘ulotlarda musiqa")).font(.golos(16)).foregroundStyle(Ink.ink) }
+                Toggle(isOn: musicBinding) { Text(L("Музыка в занятиях", "Mashg‘ulotlarda musiqa")).font(.golos(16)).foregroundStyle(Ink.ink) }
                     .toggleStyle(InkToggleStyle())
                     .frame(minHeight: 54)
                 if let problem = store.controlMessage, store.controlMessageSound {
@@ -333,6 +333,19 @@ struct SettingsScreen: View {
         .alert(endTitle, isPresented: $endShown) { Button(L("Хорошо", "Yaxshi"), role: .cancel) {} } message: {
             Text(endText)
         }
+    }
+
+    /// Громкость и музыка меняются через Store: он отправляет изменение на сервер.
+    private var volumeBinding: Binding<Double> {
+        Binding<Double>(get: { store.volume }, set: { store.setVolume($0) })
+    }
+    private var musicBinding: Binding<Bool> {
+        Binding<Bool>(get: { store.music }, set: { store.setMusic($0) })
+    }
+
+    private var sleepText: String {
+        if store.sleepAt.isEmpty { return L("не задано", "belgilanmagan") }
+        return L("с \(store.sleepAt)", "\(store.sleepAt) dan")
     }
 
     /// Мишка привязан к устройству и сейчас на связи: команда дойдёт сразу.
