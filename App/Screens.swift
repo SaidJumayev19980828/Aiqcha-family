@@ -412,9 +412,10 @@ struct ReportScreen: View {
                         Button { picked = u.position } label: {
                             Text("\(u.position)").font(.digit(20))
                                 .foregroundStyle(u.state == "KNOWN" || u.state == "LEARNING" ? Ink.ink : Ink.quiet)
-                                .frame(maxWidth: .infinity).aspectRatio(1, contentMode: .fit)
+                                .frame(width: 54, height: 54)
                                 .background(u.state == "KNOWN" ? Ink.honey : Ink.fill, in: Circle())
                                 .overlay(Circle().stroke(Ink.ink, lineWidth: on ? 2 : u.state == "LEARNING" ? 1 : 0))
+                                .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(store.title(u.titleRu, u.titleUz) + ", " + stateName(u.state))
