@@ -70,7 +70,7 @@ struct TabBar: View {
                     let on = t == tab
                     Button { tab = t } label: {
                         VStack(spacing: 3) {
-                            Image(systemName: on ? t.icon + ".fill" : t.icon)
+                            Image(systemName: on && t != .plan ? t.icon + ".fill" : t.icon)
                                 .font(.system(size: 21, weight: on ? .semibold : .regular))
                                 .foregroundStyle(on ? Ink.ink : Ink.muted)
                                 .frame(height: 26)
