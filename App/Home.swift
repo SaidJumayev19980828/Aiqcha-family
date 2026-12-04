@@ -447,6 +447,16 @@ struct ProgressScreen: View {
                     Text(knownLine(units)).font(.golos(16)).foregroundStyle(Ink.muted)
                 }
                 .padding(.top, 22)
+            } else {
+                VStack(alignment: .leading, spacing: 10) {
+                    Picture(name: "bear_head").scaledToFit().frame(width: 110).accessibilityHidden(true)
+                    Text(L("Пока пусто", "Hozircha bo‘sh")).font(.golos(22, .heavy)).foregroundStyle(Ink.ink)
+                    Text(L("После первого занятия с Мишкой здесь появится линейка тем: что ребёнок уже знает, что учит сейчас и что впереди. Ниже будет, сколько занятий прошло за неделю.",
+                           "Ayiqcha bilan birinchi mashg‘ulotdan keyin bu yerda mavzular chizig‘i paydo bo‘ladi: bola nimani biladi, hozir nimani o‘rganyapti va oldinda nima bor. Pastda haftada nechta mashg‘ulot o‘tgani ko‘rinadi."))
+                        .font(.golos(15)).foregroundStyle(Ink.muted).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+                    OutlineButton(title: L("Показать пример", "Namunani ko‘rsatish")) { store.enterDemo() }.padding(.top, 8)
+                }
+                .padding(.top, 28)
             }
 
             if let w = store.report?.week {
