@@ -30,7 +30,7 @@ jobs:
           xcrun simctl install "$DEVICE" build/Build/Products/Debug-iphonesimulator/AiqchaFamily.app
           mkdir shots
           n=1
-          for screen in login today pair settings progress today-uz-dark plan plan-live plan-live-free plan-live-free-uz-dark today-live today-live-free settings-live-away settings-live-nobear-uz-dark week week-uz-dark progress-uz-dark; do
+          for screen in login today pair settings progress today-uz-dark plan plan-live plan-live-free plan-live-free-uz-dark today-live today-live-free settings-live-away settings-live-nobear-uz-dark week week-live week-live-uz-dark today-live-uz-dark progress-uz-dark; do
             xcrun simctl launch "$DEVICE" com.aiqcha.parents -screen $screen
             sleep 5
             xcrun simctl io "$DEVICE" screenshot shots/$n-$screen.png

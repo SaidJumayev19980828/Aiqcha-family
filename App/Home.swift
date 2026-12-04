@@ -67,7 +67,7 @@ struct AccessNote: View {
         if let access = store.access {
             if access.byPlan {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(planTitle(access)).font(.golos(15, .semibold)).foregroundStyle(Ink.ink)
+                    Text(planTitle(access)).font(.golos(15, .semibold)).foregroundStyle(Ink.ink).fixedSize(horizontal: false, vertical: true)
                     Text(L("Мишка ведёт занятия по вашему плану; без подписки остаётся демо — бесплатные комнаты на устройстве ребёнка.",
                            "Ayiqcha mashg‘ulotlarni sizning rejangiz bo‘yicha o‘tkazadi; obunasiz demo qoladi — bola qurilmasidagi bepul xonalar."))
                         .font(.golos(13)).foregroundStyle(Ink.muted).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
@@ -88,11 +88,11 @@ struct AccessNote: View {
         }
     }
 
-    /// «Занятия по плану по 31 декабря»; без дня — просто «Занятия по плану».
+    /// «Занятия по плану, подписка по 31 декабря»; без срока — просто «Занятия по плану».
     func planTitle(_ access: BearAccess) -> String {
         let title = L("Занятия по плану", "Reja bo‘yicha mashg‘ulotlar")
         guard let day = access.until, let until = store.untilText(day) else { return title }
-        return title + " " + until
+        return title + L(", подписка ", ", obuna ") + until
     }
 }
 
@@ -181,7 +181,8 @@ struct TodayScreen: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(note.head).font(.golos(21, .bold)).foregroundStyle(Ink.ink).fixedSize(horizontal: false, vertical: true)
                     if !note.text.isEmpty {
-                        Text(note.text).font(.golos(14)).foregroundStyle(Ink.ink).lineSpacing(2).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
+                        // Длинный текст не должен заходить под ухо Мишки: он чуть шире отступа карточки.
+                        Text(note.text).font(.golos(14)).foregroundStyle(Ink.ink).lineSpacing(2).fixedSize(horizontal: false, vertical: true).padding(.top, 10).padding(.trailing, 14)
                     }
                     HStack(spacing: 6) {
                         Text(note.ai ? L("Мишка, 20:00", "Ayiqcha, 20:00") : L("Мишка", "Ayiqcha")).font(.golos(13)).foregroundStyle(Ink.muted)

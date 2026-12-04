@@ -65,9 +65,18 @@ enum Shots {
                 store.demo = false
                 store.access = BearAccess(access: free ? "DEMO" : "PLAN", until: free ? nil : "2026-12-31")
             }
-            if free, var week = store.week {
+            if live, var week = store.week {
+                // Как приходит с сервера: у прошедших занятий блоки сделаны, сказку ребёнок пропустил;
+                // в демо занятий по плану ещё не было.
                 for d in week.days.indices {
-                    for i in week.days[d].sessions.indices { week.days[d].sessions[i].status = "PLANNED" }
+                    for i in week.days[d].sessions.indices {
+                        if free { week.days[d].sessions[i].status = "PLANNED" }
+                        guard week.days[d].sessions[i].status == "DONE" else { continue }
+                        for b in week.days[d].sessions[i].blocks.indices {
+                            let story = week.days[d].sessions[i].blocks[b].kind == "STORY"
+                            week.days[d].sessions[i].blocks[b].status = story ? "SKIPPED" : "DONE"
+                        }
+                    }
                 }
                 store.week = week
             }
