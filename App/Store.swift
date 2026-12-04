@@ -131,6 +131,7 @@ final class Store: ObservableObject {
             bearId = made.bearId
             familyId = made.familyId; childId = made.childId
             langPending = false
+            await claimFamily()
             message = nil
             await load()
         } catch {
@@ -163,6 +164,10 @@ final class Store: ObservableObject {
             await loadTomorrow()
             await refreshBear()
             if langPending { await pushLang() }
+        } catch APIError.server(401) where token != nil {
+            // Сервер требует вход, а наш ключ больше не действует.
+            signOutHere()
+            loginMessage = L("Вход устарел. Войдите ещё раз.", "Kirish muddati tugadi. Qaytadan kiring.")
         } catch {
             Demo.fill(self)
         }
@@ -222,7 +227,10 @@ final class Store: ObservableObject {
     private func checkSession() async {
         guard token != nil else { return }
         do {
-            adopt(try await api.me(), via: provider, email: "")
+            let session = try await api.me()
+            adopt(session, via: provider, email: "")
+            // Семья в телефоне есть, а за родителем на сервере не записана (в прошлый раз не было связи) — записываем.
+            if !familyId.isEmpty && !session.families.contains(where: { $0.familyId == familyId }) { await claimFamily() }
         } catch AuthError.expired {
             signOutHere()
             loginMessage = L("Вход устарел. Войдите ещё раз.", "Kirish muddati tugadi. Qaytadan kiring.")
@@ -300,6 +308,13 @@ final class Store: ObservableObject {
         } catch {
             loginMessage = L("Не получилось войти через Apple. Попробуйте ещё раз или войдите по почте.", "Apple orqali kirib bo‘lmadi. Qayta urinib ko‘ring yoki pochta orqali kiring.")
         }
+    }
+
+    /// Семья создана уже после входа: просим сервер записать её за вошедшим родителем.
+    /// Не получилось — попробуем при следующем запуске.
+    private func claimFamily() async {
+        guard token != nil, !familyId.isEmpty else { return }
+        try? await api.claimFamily(familyId)
     }
 
     /// Сервер узнал родителя: запоминаем ключ входа и берём его семью — ту, что уже в телефоне, или первую.

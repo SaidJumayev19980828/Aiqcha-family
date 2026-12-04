@@ -114,7 +114,11 @@ extension API {
         switch answer.code {
         case 200: return try session(answer.data)
         case 401: throw AuthError.badToken
-        case 503: throw AuthError.notConfigured
+        case 503:
+            // 503 бывает двух видов: способ не настроен или сервер не достал ключи Apple — второе временно.
+            struct Problem: Decodable { let error: String? }
+            let reason = (try? JSONDecoder().decode(Problem.self, from: answer.data))?.error
+            throw reason == "keys_unavailable" ? AuthError.other : AuthError.notConfigured
         case 404, 405: throw AuthError.oldServer
         default: throw AuthError.other
         }
@@ -125,6 +129,17 @@ extension API {
         let answer = try await auth("GET", "/me")
         switch answer.code {
         case 200: return try session(answer.data)
+        case 401: throw AuthError.expired
+        case 404, 405: throw AuthError.oldServer
+        default: throw AuthError.other
+        }
+    }
+
+    /// Семью, созданную уже после входа, сервер записывает за вошедшим родителем.
+    func claimFamily(_ familyId: String) async throws {
+        let answer = try await auth("POST", "/families", ["familyId": familyId])
+        switch answer.code {
+        case 200..<300: return
         case 401: throw AuthError.expired
         case 404, 405: throw AuthError.oldServer
         default: throw AuthError.other
