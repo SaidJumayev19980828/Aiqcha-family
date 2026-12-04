@@ -91,6 +91,8 @@ struct TodayScreen: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(.top, 22)
 
+            MoodCard(points: store.mood, name: store.nickname).padding(.top, 22)
+
             // Завтра
             SectionTitle(text: "Завтра", trailing: store.aiMode ? "Мишка уже приготовил" : nil)
             if let sessions = tomorrow?.sessions, !sessions.isEmpty {
@@ -518,5 +520,128 @@ struct NumberLine: View {
         .frame(height: 170)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(units.indices.contains(currentIndex) ? "Сейчас учим тему \(units[currentIndex].position) из \(units.count)" : "Прогресс")
+    }
+}
+
+
+// MARK: Датчик настроения
+
+/// Спидометр настроения: стрелка на пружинке и мордочка, которая улыбается вместе со стрелкой.
+struct MoodCard: View {
+    let points: [MoodPoint]
+    var name: String
+    @State private var needle = 0.5
+    @State private var picked: Int?
+
+    var current: MoodPoint? { picked.flatMap { points.indices.contains($0) ? points[$0] : nil } ?? points.last }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center, spacing: 16) {
+                MoodGauge(value: needle, active: current != nil)
+                    .onTapGesture { wiggle() }
+                    .accessibilityElement()
+                    .accessibilityLabel(current.map { "Настроение: \($0.word)" } ?? "Настроение пока неизвестно")
+                    .accessibilityAddTraits(.isButton)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Настроение").font(.golos(13)).foregroundStyle(Ink.muted)
+                    if let c = current {
+                        Text(c.word).font(.golos(24, .heavy)).foregroundStyle(Ink.ink)
+                        Text(c.note).font(.golos(14)).foregroundStyle(Ink.ink.opacity(0.8))
+                            .lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Text("Пока не знаем").font(.golos(20, .bold)).foregroundStyle(Ink.ink)
+                        Text("Мишка поймёт настроение \(name.isEmpty ? "ребёнка" : name) на первом занятии")
+                            .font(.golos(14)).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            if points.count > 1 {
+                HStack(spacing: 8) {
+                    ForEach(Array(points.enumerated()), id: \.element.id) { i, p in
+                        let on = (picked ?? points.count - 1) == i
+                        Button { picked = i; swing(to: p.value) } label: {
+                            HStack(spacing: 6) {
+                                MoodFace(value: p.value).frame(width: 22, height: 22)
+                                Text(p.time).font(.golos(13, .semibold)).foregroundStyle(on ? Ink.ink : Ink.muted)
+                            }
+                            .padding(.leading, 6).padding(.trailing, 12).frame(height: 36)
+                            .background(Capsule().fill(on ? Ink.paper : Color.clear))
+                            .overlay(Capsule().stroke(on ? Ink.ink.opacity(0.25) : Ink.line, lineWidth: 1.2))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(p.time): \(p.word)").accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        .padding(18)
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Ink.honeySoft))
+        .onAppear { swing(to: current?.value ?? 0.5) }
+    }
+
+    func swing(to v: Double) {
+        withAnimation(.interpolatingSpring(stiffness: 70, damping: 5)) { needle = v }
+    }
+
+    /// Нажали на спидометр — стрелка дёргается и возвращается.
+    func wiggle() {
+        let target = current?.value ?? 0.5
+        withAnimation(.easeOut(duration: 0.12)) { needle = max(0, target - 0.3) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { swing(to: target) }
+    }
+}
+
+struct MoodGauge: View {
+    var value: Double
+    var active: Bool
+    private let size: CGFloat = 132
+    private let colors: [Color] = [Ink.scarf, Color(light: 0x9FC7A2, dark: 0x5E8C64), Ink.green, Ink.honey, Color(light: 0xF08A3C, dark: 0xF39A55)]
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            ForEach(0..<5, id: \.self) { i in
+                Circle()
+                    .trim(from: 0.5 + Double(i) * 0.1 + 0.006, to: 0.5 + Double(i + 1) * 0.1 - 0.006)
+                    .stroke(colors[i].opacity(active ? 1 : 0.35), style: StrokeStyle(lineWidth: 14, lineCap: .butt))
+                    .frame(width: size - 14, height: size - 14)
+                    .padding(7)
+            }
+            // стрелка
+            Capsule().fill(Ink.ink)
+                .frame(width: 4, height: size / 2 - 22)
+                .offset(y: 22)
+                .rotationEffect(.degrees((value - 0.5) * 180), anchor: .bottom)
+            Circle().fill(Ink.ink).frame(width: 12, height: 12).offset(y: size / 2 - 6)
+            MoodFace(value: value).frame(width: 30, height: 30).offset(y: size / 2 + 10)
+                .opacity(active ? 1 : 0.4)
+        }
+        .frame(width: size, height: size / 2 + 42, alignment: .top)
+    }
+}
+
+/// Мордочка: рот изгибается от грустного (0) к широкой улыбке (1).
+struct MoodFace: View {
+    var value: Double
+    var body: some View {
+        GeometryReader { g in
+            let w = g.size.width, h = g.size.height
+            ZStack {
+                Circle().fill(Ink.honey)
+                Circle().fill(Color(hex: 0x24303D)).frame(width: w * 0.12, height: w * 0.12).offset(x: -w * 0.17, y: -h * 0.1)
+                Circle().fill(Color(hex: 0x24303D)).frame(width: w * 0.12, height: w * 0.12).offset(x: w * 0.17, y: -h * 0.1)
+                Path { p in
+                    let y = h * 0.64
+                    let bend = CGFloat(value - 0.45) * h * 0.5
+                    p.move(to: CGPoint(x: w * 0.3, y: y))
+                    p.addQuadCurve(to: CGPoint(x: w * 0.7, y: y), control: CGPoint(x: w * 0.5, y: y + bend))
+                }
+                .stroke(Color(hex: 0x24303D), style: StrokeStyle(lineWidth: max(1.5, w * 0.07), lineCap: .round))
+            }
+        }
+        .aspectRatio(1, contentMode: .fit)
+        .accessibilityHidden(true)
     }
 }
