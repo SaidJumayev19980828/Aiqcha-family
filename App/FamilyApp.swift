@@ -9,7 +9,7 @@ struct FamilyApp: App {
                 if let screen = Shots.requested { Shots.view(screen, store: store) } else { RootView() }
             }
             .environmentObject(store)
-            .preferredColorScheme(.light)
+            .preferredColorScheme(store.colorScheme)
         }
     }
 }
@@ -39,6 +39,9 @@ enum Shots {
             case "week": NavigationStack { WeekScreen() }
             case "packs": NavigationStack { PacksScreen() }
             case "settings": NavigationStack { SettingsScreen() }
+            case "today-dark": MainTabs(tab: .today)
+            case "plan-dark": MainTabs(tab: .plan)
+            case "chat-dark": MainTabs(tab: .chat)
             default: MainTabs(tab: .today)
             }
         }
@@ -49,7 +52,8 @@ enum Shots {
             store.signedIn = true
             store.provider = "google"
             store.deviceName = "iPad Амира"
-            store.aiMode = !["plan", "mode"].contains(name)
+            store.aiMode = !["plan", "mode", "plan-dark"].contains(name)
+            store.appearance = name.hasSuffix("-dark") ? "dark" : "light"
             if name != "intro" { Demo.fill(store) }
         }
     }

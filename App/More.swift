@@ -1,89 +1,73 @@
 import SwiftUI
 
-// MARK: Чат с Мишкой
+// MARK: Чат с поддержкой
 
 struct ChatScreen: View {
     @EnvironmentObject var store: Store
     @State private var text = ""
-    @FocusState private var typing: Bool
-    private let quick = ["Сделай выходной", "Больше игр", "Повтори цифру 2"]
+    private let quick = ["Мишка не слышит ребёнка", "Не подключается планшет", "Вопрос по подписке"]
 
     var body: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
-                Header(title: "Чат с Мишкой")
-                HStack(spacing: 6) {
-                    Text("Пишите как обычно, Мишка поменяет план").font(.golos(14)).foregroundStyle(Ink.muted)
-                    AITag()
-                }
+                Header(title: "Поддержка")
+                Text("Пишите, если что-то не работает или есть вопрос").font(.golos(14)).foregroundStyle(Ink.muted)
             }
             .padding(.horizontal, 24).padding(.top, 8)
 
-            if !store.aiMode {
-                VStack(alignment: .leading, spacing: 14) {
-                    Picture(name: "bear_head").scaledToFit().frame(width: 120).accessibilityHidden(true)
-                    Text("Чат работает, когда включено «Пусть Мишка решает»").font(.hand(28)).foregroundStyle(Ink.ink)
-                    Text("Тогда Мишка сам меняет план по вашим словам и вечером пишет итог дня.").font(.golos(15)).foregroundStyle(Ink.muted)
-                    InkButton(title: "Включить") { store.aiMode = true }.padding(.top, 6)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 12) {
+                        ForEach(store.chat) { line in bubble(line).id(line.id) }
+                    }
+                    .padding(.horizontal, 24).padding(.vertical, 18)
                 }
-                .padding(24)
-                Spacer()
-            } else {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        VStack(spacing: 12) {
-                            ForEach(store.chat) { line in bubble(line).id(line.id) }
-                        }
-                        .padding(.horizontal, 24).padding(.vertical, 18)
-                    }
-                    .scrollIndicators(.hidden)
-                    .onChange(of: store.chat) { _, lines in
-                        if let last = lines.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
-                    }
+                .scrollIndicators(.hidden)
+                .onChange(of: store.chat) { _, lines in
+                    if let last = lines.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
                 }
-
-                VStack(spacing: 10) {
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 8) {
-                            ForEach(quick, id: \.self) { q in
-                                Button { store.send(q) } label: {
-                                    Text(q).font(.golos(14, .medium)).foregroundStyle(Ink.ink)
-                                        .padding(.horizontal, 14).frame(height: 36)
-                                        .overlay(Capsule().stroke(Ink.line, lineWidth: 1.5))
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .padding(.horizontal, 24)
-                    }
-                    .scrollIndicators(.hidden)
-
-                    HStack(spacing: 8) {
-                        TextField("Написать Мишке…", text: $text, axis: .vertical)
-                            .font(.golos(16)).foregroundStyle(Ink.ink)
-                            .lineLimit(1...4)
-                            .focused($typing)
-                            .submitLabel(.send)
-                            .onSubmit(send)
-                        Button(action: send) {
-                            Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold)).foregroundStyle(Ink.paper)
-                                .frame(width: 40, height: 40)
-                                .background(Circle().fill(text.trimmingCharacters(in: .whitespaces).isEmpty ? Ink.ink.opacity(0.25) : Ink.ink))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Отправить")
-                    }
-                    .padding(.leading, 18).padding(.trailing, 6).padding(.vertical, 6)
-                    .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(.white))
-                    .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(Ink.line, lineWidth: 1.5))
-                    .padding(.horizontal, 16)
-                }
-                .padding(.bottom, 10)
             }
+
+            VStack(spacing: 10) {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(quick, id: \.self) { q in
+                            Button { store.send(q) } label: {
+                                Text(q).font(.golos(14, .medium)).foregroundStyle(Ink.ink)
+                                    .padding(.horizontal, 14).frame(height: 36)
+                                    .overlay(Capsule().stroke(Ink.line, lineWidth: 1.5))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 24)
+                }
+                .scrollIndicators(.hidden)
+
+                HStack(spacing: 8) {
+                    TextField("Написать в поддержку…", text: $text, axis: .vertical)
+                        .font(.golos(16)).foregroundStyle(Ink.ink)
+                        .lineLimit(1...4)
+                        .submitLabel(.send)
+                        .onSubmit(send)
+                    Button(action: send) {
+                        Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold)).foregroundStyle(Ink.paper)
+                            .frame(width: 40, height: 40)
+                            .background(Circle().fill(text.trimmingCharacters(in: .whitespaces).isEmpty ? Ink.ink.opacity(0.25) : Ink.ink))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Отправить")
+                }
+                .padding(.leading, 18).padding(.trailing, 6).padding(.vertical, 6)
+                .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Ink.field))
+                .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(Ink.line, lineWidth: 1.5))
+                .padding(.horizontal, 16)
+            }
+            .padding(.bottom, 10)
         }
         .background(Ink.paper.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
-        .onAppear { if store.chat.isEmpty { store.chat = [ChatLine(fromParent: false, text: "Привет! Напишите, что поменять в занятиях, и я подстрою план.")] } }
+        .onAppear { if store.chat.isEmpty { store.chat = [ChatLine(fromParent: false, text: "Здравствуйте! Это поддержка AiQcha. Чем помочь?")] } }
     }
 
     func send() {
@@ -101,19 +85,24 @@ struct ChatScreen: View {
                     .background(UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 6, topTrailingRadius: 20).fill(Ink.ink))
             }
         } else {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .bottom, spacing: 8) {
-                    BearAvatar()
-                    Text(line.text).font(.golos(16)).foregroundStyle(Ink.ink)
-                        .padding(.horizontal, 15).padding(.vertical, 12)
-                        .background(UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 6, bottomTrailingRadius: 20, topTrailingRadius: 20).fill(Ink.sky))
-                    Spacer(minLength: 30)
-                }
-                if let note = line.note {
-                    Text(note).font(.hand(21)).foregroundStyle(Ink.green).padding(.leading, 42)
-                }
+            HStack(alignment: .bottom, spacing: 8) {
+                SupportAvatar()
+                Text(line.text).font(.golos(16)).foregroundStyle(Ink.ink)
+                    .padding(.horizontal, 15).padding(.vertical, 12)
+                    .background(UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 6, bottomTrailingRadius: 20, topTrailingRadius: 20).fill(Ink.sky))
+                Spacer(minLength: 30)
             }
         }
+    }
+}
+
+/// Значок поддержки: буква A в мёдовом круге.
+struct SupportAvatar: View {
+    var body: some View {
+        Text("A").font(.golos(15, .heavy)).foregroundStyle(Color(hex: 0x24303D))
+            .frame(width: 34, height: 34)
+            .background(Circle().fill(Ink.honey))
+            .accessibilityLabel("Поддержка AiQcha")
     }
 }
 
@@ -264,6 +253,15 @@ struct SettingsScreen: View {
                 Toggle(isOn: $store.music) { Text("Музыка в занятиях").font(.golos(16)).foregroundStyle(Ink.ink) }
                     .toggleStyle(InkToggleStyle())
                     .frame(minHeight: 54)
+            }
+
+            group("Оформление") {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Тема").font(.golos(16)).foregroundStyle(Ink.ink).padding(.top, 14)
+                    Chips(items: [("light", "Светлая"), ("dark", "Тёмная"), ("system", "Авто")], selected: store.appearance) { store.appearance = $0 }
+                        .padding(.bottom, 12)
+                }
+                .overlay(alignment: .bottom) { Hairline() }
             }
 
             group("Аккаунт") {

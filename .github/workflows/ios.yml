@@ -30,7 +30,7 @@ jobs:
           xcrun simctl install "$DEVICE" build/Build/Products/Debug-iphonesimulator/AiqchaFamily.app
           mkdir shots
           n=1
-          for screen in login intro mode pair today plan progress chat news settings week packs; do
+          for screen in login intro today plan progress chat news settings today-dark plan-dark chat-dark week; do
             xcrun simctl launch "$DEVICE" com.aiqcha.parents -screen $screen
             sleep 5
             xcrun simctl io "$DEVICE" screenshot shots/$n-$screen.png

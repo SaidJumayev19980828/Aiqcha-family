@@ -14,7 +14,7 @@ targets:
       properties:
         CFBundleDisplayName: AiQcha Family
         UILaunchScreen: {}
-        UIAppFonts: [GolosText-Regular.ttf, GolosText-Medium.ttf, GolosText-SemiBold.ttf, GolosText-Bold.ttf, GolosText-ExtraBold.ttf, Caveat-Bold.ttf]
+        UIAppFonts: [GolosText-Regular.ttf, GolosText-Medium.ttf, GolosText-SemiBold.ttf, GolosText-Bold.ttf, GolosText-ExtraBold.ttf]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSLocalNetworkUsageDescription: Приложение связывается с сервером AiQcha в вашей домашней сети.
         NSAppTransportSecurity:

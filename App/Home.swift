@@ -60,9 +60,7 @@ struct TodayScreen: View {
             // Записка от Мишки
             ZStack(alignment: .bottomTrailing) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(note.head).font(.hand(28)).foregroundStyle(Ink.ink).fixedSize(horizontal: false, vertical: true)
-                    HandUnderline().stroke(Ink.honey, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                        .frame(width: 110, height: 12).padding(.top, 2)
+                    Text(note.head).font(.golos(21, .bold)).foregroundStyle(Ink.ink).fixedSize(horizontal: false, vertical: true)
                     if !note.text.isEmpty {
                         Text(note.text).font(.golos(14)).foregroundStyle(Ink.ink).lineSpacing(2).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
                     }
@@ -164,7 +162,7 @@ struct PlanScreen: View {
                             .font(.golos(22, .bold)).foregroundStyle(Ink.ink)
                         Spacer()
                         if !store.planUnits.isEmpty {
-                            Text("\(store.knownCount) из \(store.planUnits.count) уже знает").font(.hand(22)).foregroundStyle(Ink.honeyDeep)
+                            Text("\(store.knownCount) из \(store.planUnits.count) уже знает").font(.golos(14, .semibold)).foregroundStyle(Ink.honeyDeep)
                         }
                     }
                     HStack(spacing: 0) {
@@ -447,7 +445,7 @@ struct ProgressScreen: View {
             if store.aiMode && store.demo {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 6) { Text("Мишка заметил").font(.golos(13)).foregroundStyle(Ink.muted); AITag() }
-                    Text("Утром \(store.nickname.isEmpty ? "ребёнок" : store.nickname) отвечает лучше, чем вечером").font(.hand(24)).foregroundStyle(Ink.ink)
+                    Text("Утром \(store.nickname.isEmpty ? "ребёнок" : store.nickname) отвечает лучше, чем вечером").font(.golos(17, .semibold)).foregroundStyle(Ink.ink)
                 }
                 .padding(.horizontal, 18).padding(.vertical, 16)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -512,7 +510,7 @@ struct NumberLine: View {
                 Picture(name: "bear_head").scaledToFit().frame(width: 92)
                     .offset(x: x - 46, y: lineY - 124)
                     .accessibilityHidden(true)
-                Text("мы сейчас тут").font(.hand(24)).foregroundStyle(Ink.blue)
+                Text("сейчас учим").font(.golos(15, .semibold)).foregroundStyle(Ink.blue)
                     .fixedSize()
                     .offset(x: x + 50 > g.size.width - 120 ? x - 180 : x + 50, y: lineY - 110)
             }

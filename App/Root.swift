@@ -26,7 +26,7 @@ enum AppTab: String, CaseIterable {
         case .today: "Сегодня"
         case .plan: "План"
         case .progress: "Прогресс"
-        case .chat: "Чат"
+        case .chat: "Поддержка"
         case .news: "Новости"
         }
     }
@@ -35,7 +35,7 @@ enum AppTab: String, CaseIterable {
         case .today: "sun.max"
         case .plan: "calendar"
         case .progress: "chart.bar"
-        case .chat: "bubble.left"
+        case .chat: "bubble.left.and.bubble.right"
         case .news: "bell"
         }
     }

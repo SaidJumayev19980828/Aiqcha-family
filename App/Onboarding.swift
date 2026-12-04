@@ -10,7 +10,7 @@ struct LoginScreen: View {
                 Ink.sky
                 VStack(alignment: .leading, spacing: 0) {
                     Text("AiQcha").font(.golos(30, .heavy)).foregroundStyle(Ink.ink)
-                    Text("для мам и пап").font(.hand(28)).foregroundStyle(Ink.blue)
+                    Text("для мам и пап").font(.golos(19, .medium)).foregroundStyle(Ink.blue)
                 }
                 .padding(.leading, 24).padding(.top, 24)
                 Picture(name: "bear_full").scaledToFit()
@@ -215,7 +215,7 @@ struct PairScreen: View {
 
     func step(_ n: Int, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text("\(n)").font(.hand(24)).foregroundStyle(Ink.blue)
+            Text("\(n)").font(.golos(16, .bold)).foregroundStyle(Ink.blue)
             Text(text).font(.golos(15, .medium)).foregroundStyle(Ink.ink)
         }
     }

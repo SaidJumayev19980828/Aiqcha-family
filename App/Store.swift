@@ -29,6 +29,10 @@ final class Store: ObservableObject {
 
     @Published var chat: [ChatLine] = []
 
+    /// Тема: «light», «dark» или «system» (как на телефоне).
+    @Published var appearance = Store.saved.string(forKey: "appearance") ?? "light" { didSet { Self.saved.set(appearance, forKey: "appearance") } }
+    var colorScheme: ColorScheme? { appearance == "dark" ? .dark : appearance == "light" ? .light : nil }
+
     @Published var packs: [PackSummary] = []
     @Published var settings = PlanSettings(packSlug: "numbers", nextPackSlug: nil, dailyMinutes: 30, sessionsPerDay: 2, days: [1, 2, 3, 4, 5, 6], startTimes: nil)
     @Published var week: WeekView?
@@ -126,12 +130,12 @@ final class Store: ObservableObject {
         return true
     }
 
-    /// Чат с Мишкой. Ответы ИИ появятся, когда на сервере будет модуль чата; пока Мишка честно говорит, что учится.
+    /// Чат с поддержкой AiQcha. Сервера поддержки ещё нет: сообщение остаётся в телефоне, а приложение говорит об этом прямо.
     func send(_ text: String) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
         chat.append(ChatLine(fromParent: true, text: t))
-        chat.append(ChatLine(fromParent: false, text: "Записал! Скоро я научусь менять план прямо отсюда, а пока поменяйте его во вкладке «План»."))
+        chat.append(ChatLine(fromParent: false, text: "Спасибо, сообщение получили. Ответим здесь же, как только сможем."))
     }
 }
 
@@ -149,10 +153,9 @@ enum Demo {
         s.demo = true
         if s.chat.isEmpty {
             s.chat = [
-                ChatLine(fromParent: true, text: "Завтра у нас гости, сделай покороче"),
-                ChatLine(fromParent: false, text: "Хорошо! Завтра одно занятие на 15 минут в 10:00: игра с рыбками. Цифру 4 перенёс на воскресенье.", note: "план на субботу обновлён"),
-                ChatLine(fromParent: true, text: "А как он сегодня с цифрой 2?"),
-                ChatLine(fromParent: false, text: "Путается: два раза из пяти назвал её тройкой. Завтра повторим в игре."),
+                ChatLine(fromParent: false, text: "Здравствуйте! Это поддержка AiQcha. Чем помочь?"),
+                ChatLine(fromParent: true, text: "Мишка не слышит ребёнка"),
+                ChatLine(fromParent: false, text: "Проверьте, что AiQcha на планшете разрешён микрофон: Настройки → AiQcha → Микрофон. Если включён, напишите модель планшета, посмотрим."),
             ]
         }
         s.packs = [

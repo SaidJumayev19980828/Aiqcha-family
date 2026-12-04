@@ -3,18 +3,21 @@ import UIKit
 
 /// Светлый стиль: почти белый фон, цвета взяты с самого Мишки — мёд (шерсть) и голубой (шарф).
 enum Ink {
-    static let paper = Color(hex: 0xFAFAF7)
-    static let ink = Color(hex: 0x24303D)
-    static let muted = Color(hex: 0x66707C)
-    static let line = Color(hex: 0xE7E5DF)
-    static let honey = Color(hex: 0xF0B44C)
-    static let honeyDeep = Color(hex: 0x8A5408)
-    static let honeySoft = Color(hex: 0xFFF3DA)
-    static let sky = Color(hex: 0xE4EEF8)
-    static let scarf = Color(hex: 0x7FAEDB)
-    static let blue = Color(hex: 0x3F78B5)
-    static let green = Color(hex: 0x4E9E55)
-    static let red = Color(hex: 0xD9503F)
+    // Каждый цвет — пара: светлая тема / тёмная тема.
+    static let paper = Color(light: 0xFAFAF7, dark: 0x15181D)
+    static let ink = Color(light: 0x24303D, dark: 0xEDEFF2)
+    static let muted = Color(light: 0x66707C, dark: 0x9BA4AF)
+    static let line = Color(light: 0xE7E5DF, dark: 0x2B3038)
+    static let honey = Color(light: 0xF0B44C, dark: 0xF0B44C)
+    static let honeyDeep = Color(light: 0x8A5408, dark: 0xF3C673)
+    static let honeySoft = Color(light: 0xFFF3DA, dark: 0x33291A)
+    static let sky = Color(light: 0xE4EEF8, dark: 0x1D2835)
+    static let scarf = Color(light: 0x7FAEDB, dark: 0x7FAEDB)
+    static let blue = Color(light: 0x3F78B5, dark: 0x86B6EA)
+    static let green = Color(light: 0x4E9E55, dark: 0x62BE6B)
+    static let red = Color(light: 0xD9503F, dark: 0xF07A69)
+    /// Поле ввода и пузыри: на светлой — белое, на тёмной — чуть светлее фона.
+    static let field = Color(light: 0xFFFFFF, dark: 0x1F232A)
 
     static func kind(_ kind: String) -> Color {
         switch kind {
@@ -36,9 +39,17 @@ enum Ink {
     }
 }
 
+extension UIColor {
+    convenience init(hex: UInt32) {
+        self.init(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+    }
+}
+
 extension Color {
-    init(hex: UInt32) {
-        self.init(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
+    init(hex: UInt32) { self.init(uiColor: UIColor(hex: hex)) }
+    /// Цвет, который сам меняется вместе с темой.
+    init(light: UInt32, dark: UInt32) {
+        self.init(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light) })
     }
 }
 
@@ -53,8 +64,6 @@ extension Font {
         else { name = "GolosText-Regular" }
         return .custom(name, size: size)
     }
-    /// Почерк Мишки — только для его собственных слов.
-    static func hand(_ size: CGFloat) -> Font { .custom("Caveat-Bold", size: size) }
 }
 
 /// Картинки, лежащие в приложении (Мишка, кадры из мультиков).
@@ -76,18 +85,6 @@ struct AITag: View {
             .padding(.horizontal, 5).padding(.vertical, 1)
             .overlay(RoundedRectangle(cornerRadius: 6).stroke(Ink.honey, lineWidth: 1.5))
             .accessibilityLabel("Работает ИИ")
-    }
-}
-
-/// Подчёркивание «от руки».
-struct HandUnderline: Shape {
-    func path(in r: CGRect) -> Path {
-        var p = Path()
-        p.move(to: CGPoint(x: r.minX + 2, y: r.maxY - 4))
-        p.addCurve(to: CGPoint(x: r.maxX - 2, y: r.minY + 4),
-                   control1: CGPoint(x: r.minX + r.width * 0.3, y: r.minY + 2),
-                   control2: CGPoint(x: r.minX + r.width * 0.6, y: r.maxY))
-        return p
     }
 }
 
