@@ -176,7 +176,7 @@ struct ModeScreen: View {
 struct PairScreen: View {
     @EnvironmentObject var store: Store
     @State private var code = ""
-    @State private var wrong = false
+    @State private var problem: Store.PairResult?
     @Environment(\.dismiss) private var dismiss
     var settingsMode = false
 
@@ -203,10 +203,21 @@ struct PairScreen: View {
             .padding(.top, 22)
 
             LineField(label: L("6 цифр с экрана Мишки", "Ayiqcha ekranidagi 6 ta raqam"), placeholder: "000 000", text: $code, keyboard: .numberPad).padding(.top, 24)
-            if wrong { Text(L("Нужно ровно 6 цифр.", "Aynan 6 ta raqam kerak.")).font(.golos(14, .medium)).foregroundStyle(Ink.red).padding(.top, 6) }
+            if problem == .wrongCode {
+                Text(L("Код не подошёл или устарел. Посмотрите новый на экране Мишки.", "Kod to‘g‘ri kelmadi yoki eskirgan. Ayiqcha ekranidagi yangisini kiriting."))
+                    .font(.golos(14, .medium)).foregroundStyle(Ink.red).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
+            }
+            if problem == .noServer {
+                Text(L("Сервер не отвечает. Проверьте адрес и что телефон в той же сети Wi‑Fi.", "Server javob bermayapti. Manzilni va telefon shu Wi‑Fi tarmog‘ida ekanini tekshiring."))
+                    .font(.golos(14, .medium)).foregroundStyle(Ink.red).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
+                LineField(label: L("Адрес сервера", "Server manzili"), placeholder: "http://192.168.1.20:8080", text: $store.server, keyboard: .URL).padding(.top, 14)
+            }
 
-            InkButton(title: L("Подключить", "Ulash"), enabled: !code.isEmpty) {
-                if store.pair(code: code) { finish() } else { wrong = true }
+            InkButton(title: store.busy ? L("Подключаем…", "Ulanmoqda…") : L("Подключить", "Ulash"), enabled: !code.isEmpty && !store.busy) {
+                Task {
+                    let result = await store.pair(code: code)
+                    if result == .paired { problem = nil; finish() } else { problem = result }
+                }
             }
             .padding(.top, 26)
             if !settingsMode {

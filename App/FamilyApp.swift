@@ -53,6 +53,7 @@ enum Shots {
             store.signedIn = true
             store.provider = "google"
             store.deviceName = "iPad"
+            store.deviceOnline = true
             store.aiMode = !["plan", "mode"].contains(base)
             if base != "intro" { Demo.fill(store) }
         }

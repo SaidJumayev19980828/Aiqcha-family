@@ -211,7 +211,7 @@ struct SettingsScreen: View {
                 BearAvatar(size: 56)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(store.nickname.isEmpty ? L("Мишка", "Ayiqcha") : L("Мишка \(possessive(store.nickname))", "\(store.nickname)ning Ayiqchasi")).font(.golos(17, .bold)).foregroundStyle(Ink.ink)
-                    Text(store.deviceName.isEmpty ? L("Устройство не подключено", "Qurilma ulanmagan") : L("\(store.deviceTitle), на связи", "\(store.deviceTitle), aloqada")).font(.golos(13)).foregroundStyle(Ink.muted)
+                    Text(deviceLine).font(.golos(13)).foregroundStyle(Ink.muted)
                 }
                 Spacer()
                 if store.deviceName.isEmpty {
@@ -219,7 +219,7 @@ struct SettingsScreen: View {
                         Text(L("Подключить", "Ulash")).font(.golos(14, .semibold)).foregroundStyle(Ink.blue).frame(minHeight: 44)
                     }
                 } else {
-                    Circle().fill(store.paused ? Ink.honey : Ink.green).frame(width: 10, height: 10).accessibilityLabel(store.paused ? L("На паузе", "Pauzada") : L("На связи", "Aloqada"))
+                    Circle().fill(!store.deviceOnline ? Ink.line : store.paused ? Ink.honey : Ink.green).frame(width: 10, height: 10).accessibilityHidden(true)
                 }
             }
             .padding(14)
@@ -248,6 +248,14 @@ struct SettingsScreen: View {
                         Text(L("с \(store.sleepAt)", "\(store.sleepAt) dan")).font(.golos(15)).foregroundStyle(Ink.muted)
                     }
                 }
+            }
+
+            if !store.deviceName.isEmpty {
+                Button { Task { await store.unpair() } } label: {
+                    Text(L("Отвязать устройство", "Qurilmani uzish")).font(.golos(15, .semibold)).foregroundStyle(Ink.blue)
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                }
+                .buttonStyle(.plain)
             }
 
             group(L("Звук и язык", "Ovoz va til")) {
@@ -295,9 +303,16 @@ struct SettingsScreen: View {
             Text(L("Пауза, конец занятия и время сна пока работают только в этом приложении: Мишка начнёт их слушаться, когда появится связь через сервер.", "Pauza, mashg‘ulotni tugatish va uyqu vaqti hozircha faqat shu ilovada ishlaydi: server orqali aloqa paydo bo‘lgach, Ayiqcha ularga amal qiladi."))
                 .font(.golos(12)).foregroundStyle(Ink.muted).padding(.top, 14)
         }
+        .task { await store.refreshDevice() }
         .alert(L("Занятие закончено", "Mashg‘ulot tugadi"), isPresented: $ended) { Button(L("Хорошо", "Yaxshi"), role: .cancel) {} } message: {
             Text(L("Мишка попрощается с ребёнком. Незаконченные блоки вернутся в другой день.", "Ayiqcha bola bilan xayrlashadi. Tugallanmagan qismlar boshqa kuni qaytadi."))
         }
+    }
+
+    var deviceLine: String {
+        if store.deviceName.isEmpty { return L("Устройство не подключено", "Qurilma ulanmagan") }
+        if !store.deviceOnline { return L("\(store.deviceTitle), сейчас не на связи", "\(store.deviceTitle), hozir aloqada emas") }
+        return store.paused ? L("\(store.deviceTitle), на паузе", "\(store.deviceTitle), pauzada") : L("\(store.deviceTitle), на связи", "\(store.deviceTitle), aloqada")
     }
 
     var providerName: String {

@@ -63,6 +63,10 @@ struct TodayScreen: View {
                 Spacer()
                 GearLink().padding(.trailing, -8)
             }
+            if store.demo {
+                Label(L("Это пример, а не данные ребёнка", "Bu namuna, bolaning ma’lumotlari emas"), systemImage: "wifi.slash")
+                    .font(.golos(13, .medium)).foregroundStyle(Ink.honeyDeep)
+            }
             Text(store.nickname.isEmpty ? L("Сегодня", "Bugun") : L("\(store.nickname) сегодня", "\(store.nickname) bugun"))
                 .font(.golos(32, .heavy)).foregroundStyle(Ink.ink).padding(.top, 2)
 

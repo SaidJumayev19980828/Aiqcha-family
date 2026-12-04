@@ -83,6 +83,13 @@ struct PlanReport: Codable {
     let returning: [Returning]
 }
 
+/// Устройство ребёнка, на котором живёт Мишка.
+struct BearDevice: Codable {
+    let platform: String
+    let deviceKind: String?
+    let online: Bool
+}
+
 enum APIError: Error { case offline, notFound, server(Int) }
 
 /// Клиент сервера. Ключ приложения первого этапа — тот же, что стоит на сервере по умолчанию для локальной проверки.
@@ -123,6 +130,22 @@ struct API {
     func save(_ s: PlanSettings, bear: String) async throws -> PlanSettings {
         let data = try await request("PUT", "/bears/\(bear)/plan", body: try JSONEncoder().encode(s))
         return try JSONDecoder().decode(PlanSettings.self, from: data)
+    }
+
+    /// Родитель ввёл 6 цифр с экрана Мишки. Неверный или устаревший код — notFound.
+    func pair(bear: String, code: String) async throws -> BearDevice {
+        let body = try JSONSerialization.data(withJSONObject: ["code": code])
+        return try JSONDecoder().decode(BearDevice.self, from: try await request("POST", "/bears/\(bear)/pairing", body: body))
+    }
+
+    /// Устройство Мишки; nil — Мишка ни к чему не привязан.
+    func device(bear: String) async throws -> BearDevice? {
+        let data = try await request("GET", "/bears/\(bear)/device")
+        return data.isEmpty ? nil : try JSONDecoder().decode(BearDevice.self, from: data)
+    }
+
+    func unpair(bear: String) async throws {
+        _ = try await request("DELETE", "/bears/\(bear)/device")
     }
 
     /// action: swap | remove | restore

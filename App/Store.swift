@@ -19,6 +19,8 @@ final class Store: ObservableObject {
     @Published var aiMode = Store.saved.bool(forKey: "aiMode") { didSet { Self.saved.set(aiMode, forKey: "aiMode") } }
     /// Устройство ребёнка, к которому привязан Мишка.
     @Published var deviceName = Store.saved.string(forKey: "deviceName") ?? "" { didSet { Self.saved.set(deviceName, forKey: "deviceName") } }
+    /// Выходил ли Мишка на связь в последние две минуты (говорит сервер).
+    @Published var deviceOnline = false
     @Published var onboarded = Store.saved.bool(forKey: "onboarded") { didSet { Self.saved.set(onboarded, forKey: "onboarded") } }
 
     // Управление Мишкой (пока только в приложении).
@@ -77,6 +79,7 @@ final class Store: ObservableObject {
             week = try await api.week(bear: bearId)
             report = try await api.report(bear: bearId)
             demo = false
+            await refreshDevice()
         } catch {
             Demo.fill(self)
         }
@@ -110,7 +113,7 @@ final class Store: ObservableObject {
     }
 
     func forget() {
-        bearId = ""; week = nil; report = nil; demo = false; onboarded = false; deviceName = ""
+        bearId = ""; week = nil; report = nil; demo = false; onboarded = false; deviceName = ""; deviceOnline = false
     }
 
     func signIn(_ via: String, email: String = "") {
@@ -123,13 +126,43 @@ final class Store: ObservableObject {
         forget(); signedIn = false; provider = ""; email = ""; chat = []
     }
 
-    /// Привязка устройства ребёнка по 6 цифрам с его экрана. Сервер привязки ещё не готов — пока сохраняем у себя.
-    func pair(code: String) -> Bool {
-        guard code.filter(\.isNumber).count == 6 else { return false }
-        deviceName = "device"
-        return true
+    enum PairResult { case paired, wrongCode, noServer }
+
+    /// Привязка устройства ребёнка по 6 цифрам с его экрана.
+    /// Если семьи на сервере ещё нет, сначала создаём её: код привязывается к Мишке этого ребёнка.
+    func pair(code: String) async -> PairResult {
+        let digits = code.filter(\.isNumber)
+        guard digits.count == 6 else { return .wrongCode }
+        busy = true; defer { busy = false }
+        if !registered { await register(nickname: nickname, birthYear: birthYear) }
+        guard registered else { return .noServer }
+        do {
+            apply(try await api.pair(bear: bearId, code: digits))
+            return .paired
+        } catch APIError.notFound {
+            return .wrongCode
+        } catch {
+            return .noServer
+        }
     }
-    /// Как показать устройство: настоящее имя придёт с сервера привязки, пока — общее слово.
+
+    /// Спросить сервер, на каком устройстве живёт Мишка и на связи ли он.
+    func refreshDevice() async {
+        guard registered, !demo else { return }
+        if let found = try? await api.device(bear: bearId) { apply(found) }
+    }
+
+    func unpair() async {
+        guard registered, !demo else { deviceName = ""; deviceOnline = false; return }
+        if (try? await api.unpair(bear: bearId)) != nil { apply(nil) }
+    }
+
+    private func apply(_ device: BearDevice?) {
+        deviceName = device.map { $0.deviceKind ?? "device" } ?? ""
+        deviceOnline = device?.online ?? false
+    }
+
+    /// Как показать устройство: «iPad», «iPhone» или общее слово, если вид неизвестен.
     var deviceTitle: String { deviceName == "device" ? L("Устройство ребёнка", "Bola qurilmasi") : deviceName }
 
     /// Чат с поддержкой AiQcha. Сервера поддержки ещё нет: сообщение остаётся в телефоне, а приложение говорит об этом прямо.
