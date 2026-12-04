@@ -1,7 +1,7 @@
 name: iOS build
 on:
   push:
-    branches: [main]
+    branches: [main, 'stage3-*']
   workflow_dispatch:
 jobs:
   build:
@@ -30,7 +30,7 @@ jobs:
           xcrun simctl install "$DEVICE" build/Build/Products/Debug-iphonesimulator/AiqchaFamily.app
           mkdir shots
           n=1
-          for screen in login today pair settings progress today-uz-dark; do
+          for screen in login today pair settings progress today-uz-dark week today-new today-ready progress-ready today-offline settings-offline; do
             xcrun simctl launch "$DEVICE" com.aiqcha.parents -screen $screen
             sleep 5
             xcrun simctl io "$DEVICE" screenshot shots/$n-$screen.png
@@ -40,6 +40,7 @@ jobs:
       - name: The whole project for a Mac
         run: zip -qr family-mac.zip App AiqchaFamily.xcodeproj project.yml README.md
       - name: Publish the Mac project to the mac branch
+        if: github.ref == 'refs/heads/main'
         run: |
           mkdir macout && cd macout && unzip -q ../family-mac.zip
           git init -q -b mac
@@ -52,7 +53,9 @@ jobs:
           mkdir -p out && cd out
           for f in ../shots/*.png; do [ -f "$f" ] && sips -s format jpeg -s formatOptions 70 -Z 1400 "$f" --out "$(basename "${f%.png}").jpg" >/dev/null; done
           grep -E "error:|BUILD" ../build.log | head -80 > build-summary.txt || true
-          git init -q -b ci-shots
+          # У main картинки в ci-shots, у остальных веток — в своей, чтобы не затирать чужие.
+          SHOTS=ci-shots; [ "$GITHUB_REF_NAME" = main ] || SHOTS="ci-shots-$GITHUB_REF_NAME"
+          git init -q -b "$SHOTS"
           git add -A
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Screenshots for ${GITHUB_SHA::7}"
-          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-shots
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "$SHOTS"

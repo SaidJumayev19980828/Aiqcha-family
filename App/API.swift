@@ -71,11 +71,11 @@ struct PlanReport: Codable {
     struct Week: Codable { let total: Int; let done: Int; let planned: Int; let missed: Int }
     struct Returning: Codable, Identifiable {
         let kind: String
-        let titleRu: String, titleUz: String
+        let titleRu: String?, titleUz: String?
         let outcome: String
         let skippedOn: String?
         let returnsOn: String?
-        var id: String { kind + titleRu + (skippedOn ?? "") }
+        var id: String { kind + (titleRu ?? "") + (skippedOn ?? "") }
     }
     let packSlug: String?
     let units: [Unit]
@@ -88,6 +88,21 @@ struct BearDevice: Codable {
     let platform: String
     let deviceKind: String?
     let online: Bool
+}
+
+/// Что родитель велел Мишке: пауза, громкость, музыка, время сна. Сервер хранит это и отдаёт устройству ребёнка.
+struct BearControl: Codable, Equatable {
+    var paused: Bool
+    /// 0…100
+    var volume: Int
+    var music: Bool
+    /// «ЧЧ:мм» или nil — время сна не задано.
+    var sleepAt: String?
+    /// Когда родитель в последний раз нажал «Закончить занятие»; приложению родителя не нужен, только Мишке.
+    var endSessionAt: String?
+
+    /// То же без служебного поля — чтобы сравнивать «что на сервере» и «что на экране».
+    var settingsOnly: BearControl { var c = self; c.endSessionAt = nil; return c }
 }
 
 enum APIError: Error { case offline, notFound, server(Int) }
@@ -124,7 +139,10 @@ struct API {
 
     func packs() async throws -> [PackSummary] { try await get("/plan/packs") }
     func settings(bear: String) async throws -> PlanSettings { try await get("/bears/\(bear)/plan") }
-    func week(bear: String) async throws -> WeekView { try await get("/bears/\(bear)/plan/week") }
+    /// Семь дней плана; без from — с понедельника этой недели.
+    func week(bear: String, from: String? = nil) async throws -> WeekView {
+        try await get("/bears/\(bear)/plan/week" + (from.map { "?from=\($0)" } ?? ""))
+    }
     func report(bear: String) async throws -> PlanReport { try await get("/bears/\(bear)/plan/report") }
 
     func save(_ s: PlanSettings, bear: String) async throws -> PlanSettings {
@@ -146,6 +164,20 @@ struct API {
 
     func unpair(bear: String) async throws {
         _ = try await request("DELETE", "/bears/\(bear)/device")
+    }
+
+    func control(bear: String) async throws -> BearControl { try await get("/bears/\(bear)/control") }
+
+    func save(_ c: BearControl, bear: String) async throws -> BearControl {
+        let body = try JSONSerialization.data(withJSONObject: [
+            "paused": c.paused, "volume": c.volume, "music": c.music, "sleepAt": c.sleepAt ?? NSNull(),
+        ] as [String: Any])
+        return try JSONDecoder().decode(BearControl.self, from: try await request("PUT", "/bears/\(bear)/control", body: body))
+    }
+
+    /// «Закончить занятие»: Мишка прощается с ребёнком.
+    func endSession(bear: String) async throws -> BearControl {
+        try JSONDecoder().decode(BearControl.self, from: try await request("POST", "/bears/\(bear)/control/end-session"))
     }
 
     /// action: swap | remove | restore

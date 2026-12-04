@@ -15,6 +15,8 @@ struct FamilyApp: App {
 }
 
 /// Для проверки в облачной сборке: запуск с «-screen имя» сразу открывает нужный экран с примером.
+/// Добавки к имени: -dark, -uz; -new — семья только создана, Мишка не подключён; -ready — то же, Мишка подключён;
+/// -offline — сервер не ответил и данных нет.
 @MainActor
 enum Shots {
     static var requested: String? {
@@ -26,7 +28,8 @@ enum Shots {
     @ViewBuilder
     static func view(_ name: String, store: Store) -> some View {
         let dark = name.contains("-dark"), uz = name.contains("-uz")
-        let base = name.replacingOccurrences(of: "-dark", with: "").replacingOccurrences(of: "-uz", with: "")
+        let isNew = name.contains("-new"), ready = name.contains("-ready"), offline = name.contains("-offline")
+        let base = ["-dark", "-uz", "-new", "-ready", "-offline"].reduce(name) { $0.replacingOccurrences(of: $1, with: "") }
         Group {
             switch base {
             case "login": NavigationStack { LoginScreen() }
@@ -52,10 +55,15 @@ enum Shots {
             store.nickname = "Амир"
             store.signedIn = true
             store.provider = "google"
-            store.deviceName = "iPad"
-            store.deviceOnline = true
+            store.deviceName = isNew ? "" : "iPad"
+            store.deviceOnline = !isNew && !offline
             store.aiMode = !["plan", "mode"].contains(base)
-            if base != "intro" { Demo.fill(store) }
+            store.controlSync = offline ? .waiting : .synced
+            if offline {
+                store.demo = false; store.week = nil; store.report = nil; store.offline = true
+            } else if base != "intro" {
+                Demo.fill(store, fresh: isNew || ready)
+            }
         }
     }
 }

@@ -23,11 +23,22 @@ final class Store: ObservableObject {
     @Published var deviceOnline = false
     @Published var onboarded = Store.saved.bool(forKey: "onboarded") { didSet { Self.saved.set(onboarded, forKey: "onboarded") } }
 
-    // Управление Мишкой (пока только в приложении).
-    @Published var paused = false
+    // Управление Мишкой. Значения живут и в телефоне, и на сервере: устройство ребёнка забирает их оттуда.
+    @Published var paused = Store.saved.bool(forKey: "paused") { didSet { Self.saved.set(paused, forKey: "paused") } }
     @Published var volume = Store.saved.object(forKey: "volume") as? Double ?? 0.7 { didSet { Self.saved.set(volume, forKey: "volume") } }
     @Published var music = Store.saved.object(forKey: "music") as? Bool ?? true { didSet { Self.saved.set(music, forKey: "music") } }
+    /// «ЧЧ:мм» или пустая строка — время сна не задано.
     @Published var sleepAt = Store.saved.string(forKey: "sleepAt") ?? "20:30" { didSet { Self.saved.set(sleepAt, forKey: "sleepAt") } }
+
+    /// Дошли ли настройки Мишки до сервера.
+    enum ControlSync { case synced, waiting, unsupported }
+    @Published var controlSync: ControlSync = Store.saved.bool(forKey: "controlPending") ? .waiting : .synced
+    /// Есть изменения, которые сервер ещё не получил. Помним и после перезапуска, чтобы отправить их, а не затереть ответом сервера.
+    private var controlPending = Store.saved.bool(forKey: "controlPending") { didSet { Self.saved.set(controlPending, forKey: "controlPending") } }
+    /// Что сервер знает о настройках Мишки; nil — ещё не спрашивали.
+    private var serverControl: BearControl?
+    private var controlTask: Task<Void, Never>?
+    private var controlRetry: Task<Void, Never>?
 
     @Published var chat: [ChatLine] = []
 
@@ -39,8 +50,15 @@ final class Store: ObservableObject {
     @Published var settings = PlanSettings(packSlug: "numbers", nextPackSlug: nil, dailyMinutes: 30, sessionsPerDay: 2, days: [1, 2, 3, 4, 5, 6], startTimes: nil)
     @Published var week: WeekView?
     @Published var report: PlanReport?
-    /// Сервер не ответил: на экране пример, а не настоящие данные.
-    @Published var demo = false
+    /// На экране пример, а не данные ребёнка. Включается только по кнопке «Посмотреть пример».
+    /// Запоминаем его лишь у того, кто пришёл посмотреть пример без своей семьи на сервере.
+    @Published var demo = Store.saved.bool(forKey: "demo") && (Store.saved.string(forKey: "bearId") ?? "").isEmpty {
+        didSet { Self.saved.set(demo && !registered, forKey: "demo") }
+    }
+    /// Сервер не ответил при последней загрузке: на экранах то, что успели получить раньше, или честное «нет связи».
+    @Published var offline = false
+    /// Завтрашний день, когда он уже в следующей неделе (сегодня воскресенье).
+    @Published var nextWeekDay: WeekView.Day?
     @Published var busy = false
     @Published var message: String?
 
@@ -69,20 +87,47 @@ final class Store: ObservableObject {
         Demo.fill(self)
     }
 
+    /// Убрать пример и показать то, что на самом деле знает сервер.
+    func leaveDemo() async {
+        demo = false; week = nil; report = nil; nextWeekDay = nil
+        await load()
+    }
+
+    /// Всё, что показывают экраны, — с сервера. Если он не ответил, остаётся прежнее и флаг offline; пример сам не включается.
     func load() async {
-        guard registered else { return }
+        guard registered else {
+            if demo { if week == nil { Demo.fill(self) }; return }
+            // Знакомство пройдено, а семьи на сервере нет (он тогда не ответил) — пробуем ещё раз.
+            if signedIn, onboarded, !busy {
+                if !nickname.isEmpty { await register(nickname: nickname, birthYear: birthYear) }
+                offline = !registered
+            }
+            return
+        }
         busy = true; defer { busy = false }
         do {
             packs = try await api.packs()
             do { settings = try await api.settings(bear: bearId) }
             catch APIError.notFound { settings = try await api.save(settings, bear: bearId) }
-            week = try await api.week(bear: bearId)
-            report = try await api.report(bear: bearId)
-            demo = false
+            let fresh = try await api.week(bear: bearId)
+            let freshReport = try await api.report(bear: bearId)
+            week = fresh; report = freshReport
+            demo = false; offline = false
+            await loadTomorrow()
             await refreshDevice()
         } catch {
-            Demo.fill(self)
+            if !demo { offline = true }
         }
+    }
+
+    /// В воскресенье «завтра» — уже следующая неделя: берём её первый день отдельным запросом.
+    private func loadTomorrow() async {
+        nextWeekDay = nil
+        guard let w = week, let i = todayIndex, i == w.days.count - 1,
+              let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: .now) else { return }
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
+        nextWeekDay = try? await api.week(bear: bearId, from: f.string(from: tomorrow)).days.first
     }
 
     func saveSettings() async {
@@ -113,7 +158,10 @@ final class Store: ObservableObject {
     }
 
     func forget() {
-        bearId = ""; week = nil; report = nil; demo = false; onboarded = false; deviceName = ""; deviceOnline = false
+        bearId = ""; week = nil; report = nil; nextWeekDay = nil; demo = false; offline = false; onboarded = false
+        deviceName = ""; deviceOnline = false
+        controlTask?.cancel(); controlRetry?.cancel()
+        serverControl = nil; controlPending = false; controlSync = .synced; paused = false
     }
 
     func signIn(_ via: String, email: String = "") {
@@ -146,10 +194,93 @@ final class Store: ObservableObject {
         }
     }
 
-    /// Спросить сервер, на каком устройстве живёт Мишка и на связи ли он.
+    /// Спросить сервер, на каком устройстве живёт Мишка, на связи ли он и что ему велено.
     func refreshDevice() async {
         guard registered, !demo else { return }
         if let found = try? await api.device(bear: bearId) { apply(found) }
+        await refreshControl()
+    }
+
+    // MARK: Управление Мишкой
+
+    private var localControl: BearControl {
+        BearControl(paused: paused, volume: Int((volume * 100).rounded()), music: music, sleepAt: sleepAt.isEmpty ? nil : sleepAt, endSessionAt: nil)
+    }
+
+    /// Забрать настройки Мишки с сервера. Если в телефоне есть неотправленные изменения, сначала отправляем их.
+    func refreshControl() async {
+        guard registered, !demo else { return }
+        if controlPending { await pushControl(); return }
+        do {
+            let c = try await api.control(bear: bearId)
+            serverControl = c.settingsOnly
+            paused = c.paused; volume = Double(c.volume) / 100; music = c.music; sleepAt = c.sleepAt ?? ""
+            controlSync = .synced
+        } catch let e as APIError where Self.unsupported(e) {
+            controlSync = .unsupported
+        } catch {}
+    }
+
+    /// Родитель что-то поменял на экране. Ползунок громкости шлёт десятки значений — ждём, пока палец остановится.
+    func controlChanged(debounce: Bool = false) {
+        guard registered, !demo, localControl != serverControl else { return }
+        controlTask?.cancel()
+        controlTask = Task {
+            if debounce { try? await Task.sleep(nanoseconds: 500_000_000) }
+            if Task.isCancelled { return }
+            await pushControl()
+        }
+    }
+
+    private func pushControl() async {
+        guard registered, !demo else { return }
+        let sending = localControl
+        do {
+            let saved = try await api.save(sending, bear: bearId)
+            // Пока шёл запрос, родитель мог поменять что-то ещё: тогда сравнение ниже отправит и это.
+            serverControl = saved.settingsOnly
+            controlPending = false; controlSync = .synced; controlRetry?.cancel()
+            if localControl != serverControl { controlChanged() }
+        } catch let e as APIError where Self.unsupported(e) {
+            controlPending = false; controlSync = .unsupported
+        } catch {
+            controlPending = true; controlSync = .waiting
+            retryControlLater()
+        }
+    }
+
+    /// Сервер не ответил: пробуем снова каждые 15 секунд, пока приложение открыто. После перезапуска — при первой загрузке.
+    private func retryControlLater() {
+        controlRetry?.cancel()
+        controlRetry = Task {
+            try? await Task.sleep(nanoseconds: 15_000_000_000)
+            if Task.isCancelled || !controlPending { return }
+            await pushControl()
+        }
+    }
+
+    enum EndResult { case done, notSent, unsupported }
+
+    /// «Закончить занятие». Команду не откладываем: дойди она через час, Мишка оборвал бы уже другое занятие.
+    func endSession() async -> EndResult {
+        if demo { return .done }
+        guard registered else { return .notSent }
+        do {
+            _ = try await api.endSession(bear: bearId)
+            return .done
+        } catch let e as APIError where Self.unsupported(e) {
+            return .unsupported
+        } catch {
+            return .notSent
+        }
+    }
+
+    /// Сервер старой версии: таких адресов у него ещё нет.
+    private static func unsupported(_ e: APIError) -> Bool {
+        switch e {
+        case .notFound, .server(405), .server(501): true
+        default: false
+        }
     }
 
     func unpair() async {
@@ -188,9 +319,13 @@ struct ChatLine: Identifiable, Equatable {
 @MainActor
 enum Demo {
     static let hello = ("Здравствуйте! Это поддержка AiQcha. Чем помочь?", "Assalomu alaykum! Bu AiQcha yordam xizmati. Qanday yordam bera olamiz?")
-    static func fill(_ s: Store) {
-        s.demo = true
-        if s.chat.isEmpty {
+    /// fresh — не пример, а то, что сервер отдаёт только что созданной семье: план есть, занятий ещё не было.
+    /// Нужен для картинок в сборке, где сервера нет.
+    static func fill(_ s: Store, fresh: Bool = false) {
+        s.demo = !fresh
+        s.offline = false
+        s.nextWeekDay = nil
+        if s.chat.isEmpty && !fresh {
             s.chat = [
                 ChatLine(fromParent: false, text: hello.0, textUz: hello.1),
                 ChatLine(fromParent: true, text: "Мишка не слышит ребёнка", textUz: "Ayiqcha bolani eshitmayapti"),
@@ -204,20 +339,22 @@ enum Demo {
             PackSummary(slug: "letters", titleRu: "Буквы", titleUz: "Harflar", unitCount: 0, comingSoon: true),
             PackSummary(slug: "habits", titleRu: "Полезные привычки", titleUz: "Foydali odatlar", unitCount: 0, comingSoon: true),
         ]
-        let unit = UnitRef(position: 3, titleRu: "Цифра 3", titleUz: "3 raqami")
+        let unit = fresh ? UnitRef(position: 1, titleRu: "Цифра 1", titleUz: "1 raqami") : UnitRef(position: 3, titleRu: "Цифра 3", titleUz: "3 raqami")
+        var passed = false
         func block(_ id: String, _ pos: Int, _ kind: String, _ ru: String, _ uz: String) -> BlockView {
-            BlockView(id: id, position: pos, kind: kind, status: "PLANNED", editedByParent: false, returning: false, unit: unit, titleRu: ru, titleUz: uz, alternatives: 3)
+            BlockView(id: id, position: pos, kind: kind, status: passed ? "DONE" : "PLANNED", editedByParent: false, returning: false, unit: unit, titleRu: ru, titleUz: uz, alternatives: 3)
         }
         var days: [WeekView.Day] = []
         for i in 0..<7 {
             let study = i < 6
+            passed = !fresh && i < 5
             let sessions: [SessionView] = !study ? [] : [
-                SessionView(id: "s\(i)a", date: "day\(i)", slot: 1, startTime: "09:30", plannedMinutes: 15, status: i < 5 ? "DONE" : "PLANNED", unit: unit, blocks: [
+                SessionView(id: "s\(i)a", date: "day\(i)", slot: 1, startTime: "09:30", plannedMinutes: 15, status: passed ? "DONE" : "PLANNED", unit: unit, blocks: [
                     block("b\(i)1", 0, "WARMUP", "Прыгаем, как зайчик, и считаем до 3", "Quyoncha kabi sakrab, 3 gacha sanaymiz"),
                     block("b\(i)2", 1, "LESSON", "Цифра 3: считаем яблоки", "3 raqami: olmalarni sanaymiz"),
                     block("b\(i)3", 2, "GAME", "Найди картинку, где рыбок 3", "3 ta baliqcha bor rasmni top"),
                 ]),
-                SessionView(id: "s\(i)b", date: "day\(i)", slot: 2, startTime: "18:00", plannedMinutes: 15, status: i < 5 ? "DONE" : "PLANNED", unit: unit, blocks: [
+                SessionView(id: "s\(i)b", date: "day\(i)", slot: 2, startTime: "18:00", plannedMinutes: 15, status: passed ? "DONE" : "PLANNED", unit: unit, blocks: [
                     block("b\(i)4", 0, "WARMUP", "Тянемся к солнышку и считаем до 3", "Quyoshga qarab cho‘zilamiz va 3 gacha sanaymiz"),
                     block("b\(i)5", 1, "STORY", "Сказка в картинках про цифру 3", "3 raqami haqida rasmli ertak"),
                     block("b\(i)6", 2, "CHECK", "Сколько тут шариков?", "Bu yerda nechta shar bor?"),
@@ -229,10 +366,11 @@ enum Demo {
         s.report = PlanReport(
             packSlug: "numbers",
             units: (1...10).map { n in
-                .init(position: n, titleRu: "Цифра \(n)", titleUz: "\(n) raqami", state: n <= 2 ? "KNOWN" : n == 3 ? "LEARNING" : "AHEAD", correctStreak: n == 3 ? 1 : n <= 2 ? 3 : 0, inPlan: true)
+                fresh ? PlanReport.Unit(position: n, titleRu: "Цифра \(n)", titleUz: "\(n) raqami", state: "AHEAD", correctStreak: 0, inPlan: true)
+                      : PlanReport.Unit(position: n, titleRu: "Цифра \(n)", titleUz: "\(n) raqami", state: n <= 2 ? "KNOWN" : n == 3 ? "LEARNING" : "AHEAD", correctStreak: n == 3 ? 1 : n <= 2 ? 3 : 0, inPlan: true)
             },
-            week: .init(total: 12, done: 5, planned: 6, missed: 1),
-            returning: [.init(kind: "STORY", titleRu: "Сказка в картинках про цифру 3", titleUz: "3 raqami haqida rasmli ertak", outcome: "SKIPPED", skippedOn: nil, returnsOn: nil)])
+            week: fresh ? PlanReport.Week(total: 12, done: 0, planned: 12, missed: 0) : PlanReport.Week(total: 12, done: 5, planned: 6, missed: 1),
+            returning: fresh ? [] : [PlanReport.Returning(kind: "STORY", titleRu: "Сказка в картинках про цифру 3", titleUz: "3 raqami haqida rasmli ertak", outcome: "SKIPPED", skippedOn: nil, returnsOn: nil)])
     }
 
     static let alternatives: [String: [(String, String)]] = [

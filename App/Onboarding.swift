@@ -239,7 +239,8 @@ struct PairScreen: View {
         if settingsMode { dismiss(); return }
         Task {
             if !store.registered { await store.register(nickname: store.nickname, birthYear: store.birthYear) }
-            if !store.registered { store.enterDemo() }
+            // Сервер не ответил: пример сам не включаем, на экранах будет честное «нет связи» и кнопка примера.
+            if !store.registered { store.offline = true }
             store.onboarded = true
         }
     }

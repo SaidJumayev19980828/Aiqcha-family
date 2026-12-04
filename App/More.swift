@@ -199,8 +199,12 @@ struct NewsScreen: View {
 
 struct SettingsScreen: View {
     @EnvironmentObject var store: Store
-    @State private var ended = false
+    @State private var ended = Store.EndResult.done
+    @State private var endShown = false
+    @State private var ending = false
     private let sleepTimes = ["19:30", "20:00", "20:30", "21:00", "21:30"]
+    /// Пауза и «закончить» имеют смысл, только когда Мишка где-то живёт.
+    private var hasBear: Bool { store.demo || !store.deviceName.isEmpty }
 
     var body: some View {
         Screen(back: true) {
@@ -230,23 +234,35 @@ struct SettingsScreen: View {
                 HStack(spacing: 8) {
                     Button { store.paused.toggle() } label: {
                         Text(store.paused ? L("Продолжить", "Davom etish") : L("Пауза", "Pauza")).font(.golos(15, .semibold)).foregroundStyle(Ink.paper)
-                            .frame(maxWidth: .infinity, minHeight: 48).background(Capsule().fill(Ink.ink))
+                            .frame(maxWidth: .infinity, minHeight: 48).background(Capsule().fill(Ink.ink.opacity(hasBear ? 1 : 0.25)))
                     }
                     .buttonStyle(.plain)
-                    Button { ended = true } label: {
-                        Text(L("Закончить занятие", "Tugatish")).font(.golos(15, .semibold)).foregroundStyle(Ink.ink)
+                    Button {
+                        ending = true
+                        Task { ended = await store.endSession(); ending = false; endShown = true }
+                    } label: {
+                        Text(ending ? L("Отправляем…", "Yuborilmoqda…") : L("Закончить занятие", "Tugatish")).font(.golos(15, .semibold))
+                            .foregroundStyle(hasBear ? Ink.ink : Ink.muted)
                             .frame(maxWidth: .infinity, minHeight: 48).overlay(Capsule().stroke(Ink.line, lineWidth: 1.5))
                     }
                     .buttonStyle(.plain)
+                    .disabled(ending)
                 }
+                .disabled(!hasBear)
                 .padding(.vertical, 12)
                 .overlay(alignment: .bottom) { Hairline() }
                 row(L("Время сна", "Uyqu vaqti")) {
                     Menu {
                         ForEach(sleepTimes, id: \.self) { t in Button(L("с \(t)", "\(t) dan")) { store.sleepAt = t } }
+                        Button(L("Не задано", "Belgilanmagan")) { store.sleepAt = "" }
                     } label: {
-                        Text(L("с \(store.sleepAt)", "\(store.sleepAt) dan")).font(.golos(15)).foregroundStyle(Ink.muted)
+                        Text(store.sleepAt.isEmpty ? L("не задано", "belgilanmagan") : L("с \(store.sleepAt)", "\(store.sleepAt) dan")).font(.golos(15)).foregroundStyle(Ink.muted)
+                            .frame(minHeight: 44)
                     }
+                }
+                if let note = controlNote {
+                    Text(note).font(.golos(13)).foregroundStyle(store.controlSync == .synced ? Ink.muted : Ink.honeyDeep)
+                        .fixedSize(horizontal: false, vertical: true).padding(.top, 10)
                 }
             }
 
@@ -299,13 +315,48 @@ struct SettingsScreen: View {
                 }
                 .buttonStyle(.plain)
             }
-
-            Text(L("Пауза, конец занятия и время сна пока работают только в этом приложении: Мишка начнёт их слушаться, когда появится связь через сервер.", "Pauza, mashg‘ulotni tugatish va uyqu vaqti hozircha faqat shu ilovada ishlaydi: server orqali aloqa paydo bo‘lgach, Ayiqcha ularga amal qiladi."))
-                .font(.golos(12)).foregroundStyle(Ink.muted).padding(.top, 14)
         }
         .task { await store.refreshDevice() }
-        .alert(L("Занятие закончено", "Mashg‘ulot tugadi"), isPresented: $ended) { Button(L("Хорошо", "Yaxshi"), role: .cancel) {} } message: {
-            Text(L("Мишка попрощается с ребёнком. Незаконченные блоки вернутся в другой день.", "Ayiqcha bola bilan xayrlashadi. Tugallanmagan qismlar boshqa kuni qaytadi."))
+        // Всё, что родитель поменял сам, уходит на сервер; ответ сервера сюда тоже попадает, но он равен отправленному и повторно не шлётся.
+        .onChange(of: store.paused) { store.controlChanged() }
+        .onChange(of: store.music) { store.controlChanged() }
+        .onChange(of: store.sleepAt) { store.controlChanged() }
+        .onChange(of: store.volume) { store.controlChanged(debounce: true) }
+        .alert(endTitle, isPresented: $endShown) {
+            Button(L("Хорошо", "Yaxshi"), role: .cancel) {}
+        } message: { Text(endText) }
+    }
+
+    /// Одна тихая строка под управлением: дошли ли настройки до Мишки.
+    var controlNote: String? {
+        if store.demo { return nil }
+        switch store.controlSync {
+        case .waiting:
+            return L("Нет связи с сервером. Настройки сохранены в телефоне и уйдут Мишке, как только связь появится.",
+                     "Server bilan aloqa yo‘q. Sozlamalar telefonda saqlandi va aloqa paydo bo‘lishi bilan Ayiqchaga yuboriladi.")
+        case .unsupported:
+            return L("Этот сервер ещё не умеет передавать настройки Мишке. Они сохранены только в телефоне.",
+                     "Bu server hali sozlamalarni Ayiqchaga yetkaza olmaydi. Ular faqat telefonda saqlandi.")
+        case .synced:
+            if store.deviceName.isEmpty { return L("Подключите Мишку, чтобы управлять им отсюда.", "Bu yerdan boshqarish uchun Ayiqchani ulang.") }
+            if !store.deviceOnline { return L("Мишка сейчас не на связи. Настройки он получит, когда откроют его приложение.", "Ayiqcha hozir aloqada emas. Ilovasi ochilganda sozlamalarni oladi.") }
+            return nil
+        }
+    }
+
+    var endTitle: String {
+        switch ended {
+        case .notSent: L("Команда не отправлена", "Buyruq yuborilmadi")
+        case .unsupported: L("Пока не работает", "Hozircha ishlamaydi")
+        default: L("Занятие закончено", "Mashg‘ulot tugadi")
+        }
+    }
+
+    var endText: String {
+        switch ended {
+        case .notSent: L("Нет связи с сервером, Мишка ничего не получил. Попробуйте ещё раз.", "Server bilan aloqa yo‘q, Ayiqcha hech narsa olmadi. Yana urinib ko‘ring.")
+        case .unsupported: L("Этот сервер ещё не умеет передавать команды Мишке.", "Bu server hali buyruqlarni Ayiqchaga yetkaza olmaydi.")
+        default: L("Мишка попрощается с ребёнком. Незаконченные блоки вернутся в другой день.", "Ayiqcha bola bilan xayrlashadi. Tugallanmagan qismlar boshqa kuni qaytadi.")
         }
     }
 
