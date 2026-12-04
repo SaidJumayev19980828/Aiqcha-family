@@ -30,9 +30,9 @@ jobs:
           xcrun simctl install "$DEVICE" build/Build/Products/Debug-iphonesimulator/AiqchaFamily.app
           mkdir shots
           n=1
-          for screen in welcome build packs week report; do
+          for screen in login intro mode pair today plan progress chat news settings week packs; do
             xcrun simctl launch "$DEVICE" com.aiqcha.parents -screen $screen
-            sleep 6
+            sleep 5
             xcrun simctl io "$DEVICE" screenshot shots/$n-$screen.png
             xcrun simctl terminate "$DEVICE" com.aiqcha.parents || true
             n=$((n+1))

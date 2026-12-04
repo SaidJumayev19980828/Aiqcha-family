@@ -8,6 +8,26 @@ final class Store: ObservableObject {
     @Published var bearId = Store.saved.string(forKey: "bearId") ?? "" { didSet { Self.saved.set(bearId, forKey: "bearId") } }
     @Published var nickname = Store.saved.string(forKey: "nickname") ?? "" { didSet { Self.saved.set(nickname, forKey: "nickname") } }
     @Published var lang = Store.saved.string(forKey: "lang") ?? "ru" { didSet { Self.saved.set(lang, forKey: "lang") } }
+    @Published var birthYear = Store.saved.object(forKey: "birthYear") as? Int ?? (Calendar.current.component(.year, from: .now) - 3) { didSet { Self.saved.set(birthYear, forKey: "birthYear") } }
+
+    // Вход. Пока это только экран: настоящий вход через Apple, Google, Telegram и почту появится вместе с сервером входа.
+    @Published var signedIn = Store.saved.bool(forKey: "signedIn") { didSet { Self.saved.set(signedIn, forKey: "signedIn") } }
+    @Published var provider = Store.saved.string(forKey: "provider") ?? "" { didSet { Self.saved.set(provider, forKey: "provider") } }
+    @Published var email = Store.saved.string(forKey: "email") ?? "" { didSet { Self.saved.set(email, forKey: "email") } }
+
+    /// Режим «Пусть Мишка решает»: ИИ сам меняет план и пишет итоги. По умолчанию выключен.
+    @Published var aiMode = Store.saved.bool(forKey: "aiMode") { didSet { Self.saved.set(aiMode, forKey: "aiMode") } }
+    /// Устройство ребёнка, к которому привязан Мишка.
+    @Published var deviceName = Store.saved.string(forKey: "deviceName") ?? "" { didSet { Self.saved.set(deviceName, forKey: "deviceName") } }
+    @Published var onboarded = Store.saved.bool(forKey: "onboarded") { didSet { Self.saved.set(onboarded, forKey: "onboarded") } }
+
+    // Управление Мишкой (пока только в приложении).
+    @Published var paused = false
+    @Published var volume = Store.saved.object(forKey: "volume") as? Double ?? 0.7 { didSet { Self.saved.set(volume, forKey: "volume") } }
+    @Published var music = Store.saved.object(forKey: "music") as? Bool ?? true { didSet { Self.saved.set(music, forKey: "music") } }
+    @Published var sleepAt = Store.saved.string(forKey: "sleepAt") ?? "20:30" { didSet { Self.saved.set(sleepAt, forKey: "sleepAt") } }
+
+    @Published var chat: [ChatLine] = []
 
     @Published var packs: [PackSummary] = []
     @Published var settings = PlanSettings(packSlug: "numbers", nextPackSlug: nil, dailyMinutes: 30, sessionsPerDay: 2, days: [1, 2, 3, 4, 5, 6], startTimes: nil)
@@ -86,8 +106,40 @@ final class Store: ObservableObject {
     }
 
     func forget() {
-        bearId = ""; week = nil; report = nil; demo = false
+        bearId = ""; week = nil; report = nil; demo = false; onboarded = false; deviceName = ""
     }
+
+    func signIn(_ via: String, email: String = "") {
+        provider = via
+        if !email.isEmpty { self.email = email }
+        signedIn = true
+    }
+
+    func signOut() {
+        forget(); signedIn = false; provider = ""; email = ""; chat = []
+    }
+
+    /// Привязка устройства ребёнка по 6 цифрам с его экрана. Сервер привязки ещё не готов — пока сохраняем у себя.
+    func pair(code: String) -> Bool {
+        guard code.filter(\.isNumber).count == 6 else { return false }
+        deviceName = "Устройство \(nickname.isEmpty ? "ребёнка" : nickname)"
+        return true
+    }
+
+    /// Чат с Мишкой. Ответы ИИ появятся, когда на сервере будет модуль чата; пока Мишка честно говорит, что учится.
+    func send(_ text: String) {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        chat.append(ChatLine(fromParent: true, text: t))
+        chat.append(ChatLine(fromParent: false, text: "Записал! Скоро я научусь менять план прямо отсюда, а пока поменяйте его во вкладке «План»."))
+    }
+}
+
+struct ChatLine: Identifiable, Equatable {
+    let id = UUID()
+    let fromParent: Bool
+    let text: String
+    var note: String? = nil
 }
 
 /// Пример для показа без сервера и для картинок в сборке.
@@ -95,6 +147,14 @@ final class Store: ObservableObject {
 enum Demo {
     static func fill(_ s: Store) {
         s.demo = true
+        if s.chat.isEmpty {
+            s.chat = [
+                ChatLine(fromParent: true, text: "Завтра у нас гости, сделай покороче"),
+                ChatLine(fromParent: false, text: "Хорошо! Завтра одно занятие на 15 минут в 10:00: игра с рыбками. Цифру 4 перенёс на воскресенье.", note: "план на субботу обновлён"),
+                ChatLine(fromParent: true, text: "А как он сегодня с цифрой 2?"),
+                ChatLine(fromParent: false, text: "Путается: два раза из пяти назвал её тройкой. Завтра повторим в игре."),
+            ]
+        }
         s.packs = [
             PackSummary(slug: "numbers", titleRu: "Цифры", titleUz: "Raqamlar", unitCount: 10, comingSoon: false),
             PackSummary(slug: "colors", titleRu: "Цвета", titleUz: "Ranglar", unitCount: 0, comingSoon: true),
@@ -109,12 +169,12 @@ enum Demo {
         for i in 0..<7 {
             let study = i < 6
             let sessions: [SessionView] = !study ? [] : [
-                SessionView(id: "s\(i)a", date: "day\(i)", slot: 1, startTime: "09:30", plannedMinutes: 15, status: "PLANNED", unit: unit, blocks: [
+                SessionView(id: "s\(i)a", date: "day\(i)", slot: 1, startTime: "09:30", plannedMinutes: 15, status: i < 5 ? "DONE" : "PLANNED", unit: unit, blocks: [
                     block("b\(i)1", 0, "WARMUP", "Прыгаем, как зайчик, и считаем до 3", "Quyoncha kabi sakrab, 3 gacha sanaymiz"),
                     block("b\(i)2", 1, "LESSON", "Цифра 3: считаем яблоки", "3 raqami: olmalarni sanaymiz"),
                     block("b\(i)3", 2, "GAME", "Найди картинку, где рыбок 3", "3 ta baliqcha bor rasmni top"),
                 ]),
-                SessionView(id: "s\(i)b", date: "day\(i)", slot: 2, startTime: "18:00", plannedMinutes: 15, status: "PLANNED", unit: unit, blocks: [
+                SessionView(id: "s\(i)b", date: "day\(i)", slot: 2, startTime: "18:00", plannedMinutes: 15, status: i < 5 ? "DONE" : "PLANNED", unit: unit, blocks: [
                     block("b\(i)4", 0, "WARMUP", "Тянемся к солнышку и считаем до 3", "Quyoshga qarab cho‘zilamiz va 3 gacha sanaymiz"),
                     block("b\(i)5", 1, "STORY", "Сказка в картинках про цифру 3", "3 raqami haqida rasmli ertak"),
                     block("b\(i)6", 2, "CHECK", "Сколько тут шариков?", "Bu yerda nechta shar bor?"),

@@ -25,16 +25,32 @@ enum Shots {
 
     @ViewBuilder
     static func view(_ name: String, store: Store) -> some View {
-        NavigationStack {
+        Group {
             switch name {
-            case "welcome": WelcomeScreen()
-            case "packs": PacksScreen()
-            case "week": WeekScreen()
-            case "report": ReportScreen()
-            default: BuildScreen()
+            case "login": NavigationStack { LoginScreen() }
+            case "email": NavigationStack { EmailLoginScreen() }
+            case "intro": NavigationStack { IntroduceScreen() }
+            case "mode": NavigationStack { ModeScreen() }
+            case "pair": NavigationStack { PairScreen() }
+            case "plan": MainTabs(tab: .plan)
+            case "progress": MainTabs(tab: .progress)
+            case "chat": MainTabs(tab: .chat)
+            case "news": MainTabs(tab: .news)
+            case "week": NavigationStack { WeekScreen() }
+            case "packs": NavigationStack { PacksScreen() }
+            case "settings": NavigationStack { SettingsScreen() }
+            default: MainTabs(tab: .today)
             }
         }
         .tint(Ink.ink)
-        .onAppear { if name != "welcome" { store.nickname = "Амир"; Demo.fill(store) } }
+        .onAppear {
+            guard !["login", "email"].contains(name) else { return }
+            store.nickname = "Амир"
+            store.signedIn = true
+            store.provider = "google"
+            store.deviceName = "iPad Амира"
+            store.aiMode = !["plan", "mode"].contains(name)
+            if name != "intro" { Demo.fill(store) }
+        }
     }
 }
