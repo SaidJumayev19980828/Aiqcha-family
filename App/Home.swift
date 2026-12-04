@@ -1,11 +1,26 @@
 import SwiftUI
 
 extension Store {
-    /// Сегодняшний день в плане недели (пн = 1).
+    /// Сегодняшний день в плане недели: по дате, как её называет сервер; в примере дат нет — по дню недели (пн = 1).
     var todayIndex: Int? {
         guard let w = week else { return nil }
+        let today = Store.isoDay(.now)
+        if let i = w.days.firstIndex(where: { $0.date == today }) { return i }
         let wd = (Calendar.current.component(.weekday, from: .now) + 5) % 7 + 1
         return w.days.firstIndex { $0.weekday == wd }
+    }
+    /// «2026-12-09» → «9 декабря»; год добавляем, только если он не нынешний.
+    func dayText(_ iso: String) -> String? {
+        let p = iso.prefix(10).split(separator: "-").compactMap { Int($0) }
+        guard p.count == 3, (1...12).contains(p[1]) else { return nil }
+        let month = months[p[1] - 1]
+        let thisYear = Calendar(identifier: .gregorian).component(.year, from: .now)
+        if p[0] == thisYear { return lang == "uz" ? "\(p[2])-\(month)" : "\(p[2]) \(month)" }
+        return lang == "uz" ? "\(p[0])-yil \(p[2])-\(month)" : "\(p[2]) \(month) \(p[0])"
+    }
+    /// «до 31 декабря» / «31-dekabrgacha».
+    func untilText(_ iso: String) -> String? {
+        dayText(iso).map { lang == "uz" ? $0 + "gacha" : "до " + $0 }
     }
     var planUnits: [PlanReport.Unit] { report?.units.filter { $0.inPlan } ?? [] }
     var knownCount: Int { planUnits.filter { $0.state == "KNOWN" }.count }
@@ -25,19 +40,84 @@ private var months: [String] {
             : ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"]
 }
 
+// MARK: Откуда данные
+
+/// Подпись над данными, когда на экране пример: сервер не ответил или семьи на нём ещё нет.
+struct ExampleNote: View {
+    @EnvironmentObject var store: Store
+    var body: some View {
+        let _ = store.lang
+        if store.demo {
+            Label(L("Это пример, а не данные ребёнка", "Bu namuna, bolaning ma’lumotlari emas"), systemImage: "wifi.slash")
+                .font(.golos(13, .medium)).foregroundStyle(Ink.honeyDeep)
+        }
+    }
+}
+
+/// Демо или занятия по плану — как сейчас работает Мишка. Только состояние и одно пояснение: ни цен, ни кнопок.
+struct AccessNote: View {
+    @EnvironmentObject var store: Store
+    var body: some View {
+        let _ = store.lang
+        if let access = store.access {
+            if access.byPlan {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(planTitle(access)).font(.golos(15, .semibold)).foregroundStyle(Ink.ink)
+                    Text(L("Мишка ведёт занятия по вашему плану; без подписки остаётся демо — бесплатные комнаты на устройстве ребёнка.",
+                           "Ayiqcha mashg‘ulotlarni sizning rejangiz bo‘yicha o‘tkazadi; obunasiz demo qoladi — bola qurilmasidagi bepul xonalar."))
+                        .font(.golos(13)).foregroundStyle(Ink.muted).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.top, 8)
+            } else if access.free {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(L("Сейчас демо", "Hozir demo")).font(.golos(17, .semibold)).foregroundStyle(Ink.ink)
+                    Text(L("Демо — это бесплатные комнаты на устройстве ребёнка; занятия по плану начнутся вместе с подпиской. Собрать план можно уже сейчас.",
+                           "Demo — bola qurilmasidagi bepul xonalar; reja bo‘yicha mashg‘ulotlar obuna bilan boshlanadi. Rejani hozirdanoq tuzib qo‘yish mumkin."))
+                        .font(.golos(14)).foregroundStyle(Ink.ink).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 18).padding(.vertical, 16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Ink.sky))
+                .padding(.top, 12)
+            }
+        }
+    }
+
+    /// «Занятия по плану до 31 декабря»; без дня — просто «Занятия по плану».
+    func planTitle(_ access: BearAccess) -> String {
+        let title = L("Занятия по плану", "Reja bo‘yicha mashg‘ulotlar")
+        guard let day = access.until, let until = store.untilText(day) else { return title }
+        return title + " " + until
+    }
+}
+
 // MARK: Сегодня
 
 struct TodayScreen: View {
     @EnvironmentObject var store: Store
 
     var today: WeekView.Day? { store.todayIndex.flatMap { store.week?.days[$0] } }
+    /// Завтра: следующий день недели; в воскресенье — первый день следующей недели, его сервер отдаёт отдельно.
+    /// nil — завтрашний день ещё не известен.
     var tomorrow: WeekView.Day? {
-        guard let i = store.todayIndex, let w = store.week, i + 1 < w.days.count else { return nil }
-        return w.days[i + 1]
+        guard let i = store.todayIndex, let w = store.week, !w.days.isEmpty else { return nil }
+        if i + 1 < w.days.count { return w.days[i + 1] }
+        return store.demo ? w.days[0] : store.nextDay
     }
-    var done: Int { today?.sessions.filter { $0.status == "DONE" }.count ?? 0 }
-    var total: Int { today?.sessions.count ?? 0 }
-    var minutes: Int { today?.sessions.filter { $0.status == "DONE" }.reduce(0) { $0 + $1.plannedMinutes } ?? 0 }
+    var sessions: [SessionView] { today?.sessions ?? [] }
+    var done: Int { sessions.filter { $0.status == "DONE" }.count }
+    var total: Int { sessions.count }
+    var running: Bool { sessions.contains { $0.status == "STARTED" } }
+    /// Минуты законченных занятий — по плану: сколько занятие шло на самом деле, сервер не сообщает.
+    var minutes: Int { sessions.filter { $0.status == "DONE" }.reduce(0) { $0 + $1.plannedMinutes } }
+    /// Что ребёнок сегодня пропустил или от чего отказался — как сообщил Мишка.
+    var skippedLine: String {
+        let kinds = sessions.flatMap { $0.blocks }.filter { $0.status == "SKIPPED" || $0.status == "REFUSED" }.map { Ink.kindName($0.kind).lowercased() }
+        if kinds.isEmpty { return "" }
+        var seen: [String] = []
+        for k in kinds where !seen.contains(k) { seen.append(k) }
+        return L("Пропущено: \(seen.joined(separator: ", ")). Вернётся в другой день.", "O‘tkazib yuborildi: \(seen.joined(separator: ", ")). Boshqa kuni qaytadi.")
+    }
     var dateLine: String {
         let c = Calendar.current, now = Date.now
         let wd = (c.component(.weekday, from: now) + 5) % 7
@@ -45,15 +125,26 @@ struct TodayScreen: View {
         return Lang.uz ? "\(dayFull[wd]), \(day)-\(month)" : "\(dayFull[wd]), \(day) \(month)"
     }
 
-    /// Слова Мишки. Настоящий итог от ИИ придёт с сервера; без него — простая сводка.
+    /// Слова Мишки: простая сводка из того, что прислал сервер.
+    /// Итог дня от ИИ сервер пока не присылает, поэтому он есть только в примере.
     var note: (head: String, text: String, ai: Bool) {
         if store.demo && store.aiMode {
             return (L("Впервые сам посчитал до трёх!", "Birinchi marta o‘zi uchgacha sanadi!"), L("С двойкой пока путается, завтра повторим в игре.", "2 raqamida hali adashyapti, ertaga o‘yinda takrorlaymiz."), true)
         }
+        guard store.week != nil else { return (L("Мишка собирает план…", "Ayiqcha reja tuzyapti…"), "", false) }
         let learn = store.learning.map { L("Сейчас учим: ", "Hozir o‘rganyapmiz: ") + store.title($0.titleRu, $0.titleUz).lowercased() + "." } ?? ""
-        if total == 0 { return (L("Сегодня выходной", "Bugun dam olish kuni"), L("Мишка отдыхает и ждёт завтра.", "Ayiqcha dam olyapti va ertani kutyapti."), false) }
-        if done == total { return (L("Все занятия на сегодня пройдены!", "Bugungi barcha mashg‘ulotlar o‘tildi!"), learn, false) }
-        return (L("Сегодня \(done) из \(total)", "Bugun \(total) tadan \(done) tasi"), learn, false)
+        if store.access?.free == true && done == 0 && !running {
+            return (L("Занятия по плану ещё не начались", "Reja bo‘yicha mashg‘ulotlar hali boshlanmagan"),
+                    L("Сейчас у Мишки демо: бесплатные комнаты. Занятия по плану начнутся вместе с подпиской.", "Hozir Ayiqchada demo: bepul xonalar. Reja bo‘yicha mashg‘ulotlar obuna bilan boshlanadi."), false)
+        }
+        if total == 0 {
+            if today?.studyDay == true { return (L("На сегодня занятий нет", "Bugunga mashg‘ulot yo‘q"), learn, false) }
+            return (L("Сегодня выходной", "Bugun dam olish kuni"), L("Мишка отдыхает и ждёт завтра.", "Ayiqcha dam olyapti va ertani kutyapti."), false)
+        }
+        let details = [skippedLine, learn].filter { !$0.isEmpty }.joined(separator: " ")
+        if running { return (L("Занятие идёт прямо сейчас", "Mashg‘ulot hozir ketyapti"), details, false) }
+        if done == total { return (L("Все занятия на сегодня пройдены!", "Bugungi barcha mashg‘ulotlar o‘tildi!"), details, false) }
+        return (L("Сегодня \(done) из \(total)", "Bugun \(total) tadan \(done) tasi"), details, false)
     }
 
     var body: some View {
@@ -63,10 +154,7 @@ struct TodayScreen: View {
                 Spacer()
                 GearLink().padding(.trailing, -8)
             }
-            if store.demo {
-                Label(L("Это пример, а не данные ребёнка", "Bu namuna, bolaning ma’lumotlari emas"), systemImage: "wifi.slash")
-                    .font(.golos(13, .medium)).foregroundStyle(Ink.honeyDeep)
-            }
+            ExampleNote()
             Text(store.nickname.isEmpty ? L("Сегодня", "Bugun") : L("\(store.nickname) сегодня", "\(store.nickname) bugun"))
                 .font(.golos(32, .heavy)).foregroundStyle(Ink.ink).padding(.top, 2)
 
@@ -78,7 +166,7 @@ struct TodayScreen: View {
                         Text(note.text).font(.golos(14)).foregroundStyle(Ink.ink).lineSpacing(2).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
                     }
                     HStack(spacing: 6) {
-                        Text(store.aiMode ? L("Мишка, 20:00", "Ayiqcha, 20:00") : L("Мишка", "Ayiqcha")).font(.golos(13)).foregroundStyle(Ink.muted)
+                        Text(note.ai ? L("Мишка, 20:00", "Ayiqcha, 20:00") : L("Мишка", "Ayiqcha")).font(.golos(13)).foregroundStyle(Ink.muted)
                         if note.ai { AITag() }
                     }
                     .padding(.top, 12)
@@ -95,37 +183,46 @@ struct TodayScreen: View {
 
             // Цифры дня
             HStack(spacing: 0) {
-                fact("\(done)", total > 0 ? L("занятия из \(total)", "\(total) tadan") : L("занятий", "mashg‘ulot"))
+                fact(store.week == nil ? "–" : "\(done)", total > 0 ? L("занятия из \(total)", "\(total) tadan") : L("занятий", "mashg‘ulot"))
                 Rectangle().fill(Ink.line).frame(width: 1)
-                fact("\(minutes)", L("минут", "daqiqa")).padding(.leading, 12)
+                fact(store.week == nil ? "–" : "\(minutes)", L("минут", "daqiqa")).padding(.leading, 12)
                 Rectangle().fill(Ink.line).frame(width: 1)
                 fact(store.learning.map { "\($0.position)" } ?? "–", L("учим сейчас", "hozirgi mavzu")).padding(.leading, 12)
             }
             .fixedSize(horizontal: false, vertical: true)
             .padding(.top, 22)
 
-            // Завтра
-            SectionTitle(text: L("Завтра", "Ertaga"), trailing: store.aiMode ? L("Мишка уже приготовил", "Ayiqcha tayyorlab qo‘ydi") : nil)
-            if let sessions = tomorrow?.sessions, !sessions.isEmpty {
-                VStack(alignment: .leading, spacing: 16) {
-                    ForEach(Array(sessions.enumerated()), id: \.element.id) { i, s in
-                        HStack(alignment: .top, spacing: 12) {
-                            Circle().fill(i == 0 ? Ink.honey : Ink.paper)
-                                .overlay(Circle().stroke(i == 0 ? Ink.honey : Ink.scarf, lineWidth: 2))
-                                .frame(width: 12, height: 12).padding(.top, 5)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(s.startTime ?? L("\(s.slot)-е занятие", "\(s.slot)-mashg‘ulot")).font(.golos(14)).foregroundStyle(Ink.muted)
-                                Text(mainTitle(s)).font(.golos(17, .semibold)).foregroundStyle(Ink.ink)
-                            }
-                        }
-                    }
-                }
-                .padding(.top, 10)
-            } else {
-                Text(L("Выходной: Мишка отдыхает.", "Dam olish kuni: Ayiqcha dam oladi.")).font(.golos(16)).foregroundStyle(Ink.muted).padding(.top, 8)
+            // Завтра. Пока завтрашний день не известен, раздела нет: выходной не выдумываем.
+            if let next = tomorrow {
+                SectionTitle(text: L("Завтра", "Ertaga"), trailing: store.demo && store.aiMode ? L("Мишка уже приготовил", "Ayiqcha tayyorlab qo‘ydi") : nil)
+                tomorrowList(next)
             }
         }
         .refreshable { await store.load() }
+    }
+
+    @ViewBuilder
+    func tomorrowList(_ day: WeekView.Day) -> some View {
+        if !day.sessions.isEmpty {
+            VStack(alignment: .leading, spacing: 16) {
+                ForEach(Array(day.sessions.enumerated()), id: \.element.id) { i, s in
+                    HStack(alignment: .top, spacing: 12) {
+                        Circle().fill(i == 0 ? Ink.honey : Ink.paper)
+                            .overlay(Circle().stroke(i == 0 ? Ink.honey : Ink.scarf, lineWidth: 2))
+                            .frame(width: 12, height: 12).padding(.top, 5)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(s.startTime ?? L("\(s.slot)-е занятие", "\(s.slot)-mashg‘ulot")).font(.golos(14)).foregroundStyle(Ink.muted)
+                            Text(mainTitle(s)).font(.golos(17, .semibold)).foregroundStyle(Ink.ink)
+                        }
+                    }
+                }
+            }
+            .padding(.top, 10)
+        } else if day.studyDay {
+            Text(L("На завтра занятий нет.", "Ertaga mashg‘ulot yo‘q.")).font(.golos(16)).foregroundStyle(Ink.muted).padding(.top, 8)
+        } else {
+            Text(L("Выходной: Мишка отдыхает.", "Dam olish kuni: Ayiqcha dam oladi.")).font(.golos(16)).foregroundStyle(Ink.muted).padding(.top, 8)
+        }
     }
 
     func fact(_ value: String, _ label: String) -> some View {
@@ -137,8 +234,9 @@ struct TodayScreen: View {
     }
 
     func mainTitle(_ s: SessionView) -> String {
-        let b = s.blocks.first { $0.kind == "LESSON" || $0.kind == "GAME" } ?? s.blocks.first
-        return b.map { store.title($0.titleRu, $0.titleUz) } ?? L("Занятие", "Mashg‘ulot")
+        let live = s.blocks.filter { $0.status != "REMOVED" }
+        let b = live.first { $0.kind == "LESSON" || $0.kind == "GAME" } ?? live.first
+        return b.map { store.title($0.titleRu, $0.titleUz, kind: $0.kind) } ?? L("Занятие", "Mashg‘ulot")
     }
 }
 
@@ -150,6 +248,8 @@ struct PlanScreen: View {
     var body: some View {
         Screen {
             Header(title: L("План", "Reja"))
+            ExampleNote()
+            AccessNote()
 
             Toggle(isOn: $store.aiMode) {
                 VStack(alignment: .leading, spacing: 3) {
@@ -267,6 +367,7 @@ struct WeekScreen: View {
     var body: some View {
         Screen(back: true) {
             Text(L("Неделя", "Hafta")).font(.golos(32, .heavy)).foregroundStyle(Ink.ink)
+            ExampleNote().padding(.top, 2)
             if let week = store.week {
                 let sel = min(picked ?? store.todayIndex ?? 0, max(0, week.days.count - 1))
                 HStack(spacing: 2) {
@@ -292,8 +393,8 @@ struct WeekScreen: View {
                 let day = week.days[sel]
                 if day.sessions.isEmpty {
                     VStack(spacing: 6) {
-                        Text(L("Выходной", "Dam olish kuni")).font(.golos(20, .bold)).foregroundStyle(Ink.ink)
-                        Text(L("Мишка отдыхает", "Ayiqcha dam olyapti")).font(.golos(15)).foregroundStyle(Ink.muted)
+                        Text(day.studyDay ? L("Занятий нет", "Mashg‘ulot yo‘q") : L("Выходной", "Dam olish kuni")).font(.golos(20, .bold)).foregroundStyle(Ink.ink)
+                        Text(day.studyDay ? L("На этот день в плане ничего нет", "Bu kunga rejada hech narsa yo‘q") : L("Мишка отдыхает", "Ayiqcha dam olyapti")).font(.golos(15)).foregroundStyle(Ink.muted)
                     }
                     .frame(maxWidth: .infinity, minHeight: 160)
                 }
@@ -322,7 +423,18 @@ struct SessionBlock: View {
         default: [session.startTime, L("\(session.plannedMinutes) мин", "\(session.plannedMinutes) daq")].compactMap { $0 }.joined(separator: ", ")
         }
     }
+    /// Чем блок закончился у ребёнка — как сообщил Мишка.
+    func outcome(_ b: BlockView) -> String {
+        switch b.status {
+        case "DONE": L(", сделано", ", bajarildi")
+        case "SKIPPED": L(", пропущено: вернётся", ", o‘tkazib yuborildi: qaytadi")
+        case "REFUSED": L(", не захотел: сделали замену", ", xohlamadi: almashtirildi")
+        default: ""
+        }
+    }
+
     var body: some View {
+        let _ = store.lang
         VStack(alignment: .leading, spacing: 0) {
             SectionTitle(text: name, trailing: status)
             ForEach(session.blocks) { b in
@@ -330,8 +442,8 @@ struct SessionBlock: View {
                 HStack(spacing: 12) {
                     Circle().fill(gone ? Ink.line : Ink.kind(b.kind)).frame(width: 8, height: 8).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(Ink.kindName(b.kind) + (b.returning ? L(", возвращается", ", qaytadi") : "")).font(.golos(12, .medium)).foregroundStyle(Ink.muted)
-                        Text(store.title(b.titleRu, b.titleUz)).font(.golos(15, .semibold))
+                        Text(Ink.kindName(b.kind) + (b.returning ? L(", возвращается", ", qaytadi") : "") + outcome(b)).font(.golos(12, .medium)).foregroundStyle(Ink.muted)
+                        Text(store.title(b.titleRu, b.titleUz, kind: b.kind)).font(.golos(15, .semibold))
                             .foregroundStyle(gone ? Ink.muted : Ink.ink).strikethrough(gone)
                     }
                     Spacer(minLength: 0)
@@ -441,6 +553,7 @@ struct ProgressScreen: View {
         Screen(back: pushed) {
             if pushed { Text(L("Прогресс", "Natijalar")).font(.golos(32, .heavy)).foregroundStyle(Ink.ink) } else { Header(title: L("Прогресс", "Natijalar")) }
             Text(L("Пакет «\(packName)»", "«\(packName)» paketi")).font(.golos(15)).foregroundStyle(Ink.muted)
+            ExampleNote().padding(.top, 4)
 
             let units = store.planUnits
             if !units.isEmpty {
@@ -451,6 +564,11 @@ struct ProgressScreen: View {
                     Text(knownLine(units)).font(.golos(16)).foregroundStyle(Ink.muted)
                 }
                 .padding(.top, 22)
+                // Сколько раз подряд ребёнок верно прошёл проверку по теме: после трёх тема выучена.
+                if let u = store.learning, u.correctStreak > 0 {
+                    Text(L("\(store.title(u.titleRu, u.titleUz)): верных проверок подряд — \(u.correctStreak) из 3", "\(store.title(u.titleRu, u.titleUz)): ketma-ket to‘g‘ri tekshiruvlar — 3 tadan \(u.correctStreak) tasi"))
+                        .font(.golos(14)).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 2)
+                }
             } else {
                 VStack(alignment: .leading, spacing: 10) {
                     Picture(name: "bear_head").scaledToFit().frame(width: 110).accessibilityHidden(true)
@@ -472,6 +590,7 @@ struct ProgressScreen: View {
                 .padding(.top, 6)
             }
 
+            // Наблюдения ИИ сервер пока не присылает: этот блок есть только в примере.
             if store.aiMode && store.demo {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 6) { Text(L("Мишка заметил", "Ayiqcha payqadi")).font(.golos(13)).foregroundStyle(Ink.muted); AITag() }
@@ -485,7 +604,10 @@ struct ProgressScreen: View {
 
             if let back = store.report?.returning, !back.isEmpty {
                 SectionTitle(text: L("Вернётся позже", "Keyinroq qaytadi"))
-                ForEach(back) { r in row(store.title(r.titleRu, r.titleUz), Ink.kindName(r.kind)) }
+                // Справа — день, когда блок вернётся; если сервер его ещё не назначил — вид блока.
+                ForEach(back) { r in
+                    row(store.title(r.titleRu, r.titleUz, kind: r.kind), r.returnsOn.flatMap { store.dayText($0) } ?? Ink.kindName(r.kind))
+                }
             }
         }
         .refreshable { await store.load() }

@@ -15,6 +15,9 @@ struct FamilyApp: App {
 }
 
 /// Для проверки в облачной сборке: запуск с «-screen имя» сразу открывает нужный экран с примером.
+/// Добавки к имени: -dark, -uz; -live — как будто ответил сервер (без подписи «пример», занятия по плану);
+/// -free — у Мишки демо, занятий по плану ещё не было; -away — Мишка привязан, но не на связи;
+/// -nobear — устройство ребёнка ещё не подключено.
 @MainActor
 enum Shots {
     static var requested: String? {
@@ -26,7 +29,9 @@ enum Shots {
     @ViewBuilder
     static func view(_ name: String, store: Store) -> some View {
         let dark = name.contains("-dark"), uz = name.contains("-uz")
-        let base = name.replacingOccurrences(of: "-dark", with: "").replacingOccurrences(of: "-uz", with: "")
+        let live = name.contains("-live"), free = name.contains("-free")
+        let away = name.contains("-away"), nobear = name.contains("-nobear")
+        let base = ["-dark", "-uz", "-live", "-free", "-away", "-nobear"].reduce(name) { $0.replacingOccurrences(of: $1, with: "") }
         Group {
             switch base {
             case "login": NavigationStack { LoginScreen() }
@@ -52,10 +57,20 @@ enum Shots {
             store.nickname = "Амир"
             store.signedIn = true
             store.provider = "google"
-            store.deviceName = "iPad"
-            store.deviceOnline = true
+            store.deviceName = nobear ? "" : "iPad"
+            store.deviceOnline = !nobear && !away
             store.aiMode = !["plan", "mode"].contains(base)
             if base != "intro" { Demo.fill(store) }
+            if live {
+                store.demo = false
+                store.access = BearAccess(access: free ? "DEMO" : "PLAN", until: free ? nil : "2026-12-31")
+            }
+            if free, var week = store.week {
+                for d in week.days.indices {
+                    for i in week.days[d].sessions.indices { week.days[d].sessions[i].status = "PLANNED" }
+                }
+                store.week = week
+            }
         }
     }
 }

@@ -23,11 +23,33 @@ final class Store: ObservableObject {
     @Published var deviceOnline = false
     @Published var onboarded = Store.saved.bool(forKey: "onboarded") { didSet { Self.saved.set(onboarded, forKey: "onboarded") } }
 
-    // Управление Мишкой (пока только в приложении).
+    // Управление Мишкой. Главное значение хранит сервер: оттуда его забирает устройство ребёнка.
+    // Менять только через setPaused, setVolume, setMusic и setSleep — они отправляют изменение на сервер.
     @Published var paused = false
     @Published var volume = Store.saved.object(forKey: "volume") as? Double ?? 0.7 { didSet { Self.saved.set(volume, forKey: "volume") } }
     @Published var music = Store.saved.object(forKey: "music") as? Bool ?? true { didSet { Self.saved.set(music, forKey: "music") } }
+    /// «ЧЧ:мм» или пустая строка — время сна не задано.
     @Published var sleepAt = Store.saved.string(forKey: "sleepAt") ?? "20:30" { didSet { Self.saved.set(sleepAt, forKey: "sleepAt") } }
+    /// Сервер старой версии про управление не знает: оно остаётся в телефоне, как раньше. Это не ошибка.
+    @Published var controlLocal = false
+    /// Сервер не принял изменение: короткая строка под управлением.
+    @Published var controlMessage: String?
+    /// Сообщение относится к громкости или музыке (они в другом разделе настроек).
+    @Published var controlMessageSound = false
+    /// Что о Мишке знает сервер (или телефон, если сервер ещё не отвечал); nil — пока ничего не меняли и не спрашивали.
+    private var confirmed: BearControl?
+    /// Изменения уходят по очереди, чтобы ответ на раннее не затёр более позднее.
+    private var controlChain: Task<Void, Never>?
+    /// Сколько изменений ещё в пути.
+    private var controlBusy = 0
+    /// Счётчик изменений родителя: по нему видно, что ответ сервера успел устареть.
+    private var controlEdits = 0
+    private var volumeTask: Task<Void, Never>?
+    /// Палец ещё на ползунке громкости: значение на экране не трогаем.
+    private var volumeMoving = false
+
+    /// Демо или занятия по плану; nil — сервер не сказал (старая версия или пример).
+    @Published var access: BearAccess?
 
     @Published var chat: [ChatLine] = []
 
@@ -39,6 +61,8 @@ final class Store: ObservableObject {
     @Published var settings = PlanSettings(packSlug: "numbers", nextPackSlug: nil, dailyMinutes: 30, sessionsPerDay: 2, days: [1, 2, 3, 4, 5, 6], startTimes: nil)
     @Published var week: WeekView?
     @Published var report: PlanReport?
+    /// Завтрашний день, когда он уже в следующей неделе (сегодня воскресенье).
+    @Published var nextDay: WeekView.Day?
     /// Сервер не ответил: на экране пример, а не настоящие данные.
     @Published var demo = false
     @Published var busy = false
@@ -49,6 +73,20 @@ final class Store: ObservableObject {
     var sessionMinutes: Int { settings.dailyMinutes / max(1, settings.sessionsPerDay) }
 
     func title(_ ru: String, _ uz: String) -> String { lang == "uz" ? uz : ru }
+
+    /// Название задания; если сервер его не прислал — вид блока («Урок», «Игра»).
+    func title(_ ru: String?, _ uz: String?, kind: String) -> String {
+        let first = (lang == "uz" ? uz : ru) ?? "", second = (lang == "uz" ? ru : uz) ?? ""
+        return !first.isEmpty ? first : !second.isEmpty ? second : Ink.kindName(kind)
+    }
+
+    /// День «ГГГГ-ММ-ДД» по календарю телефона — так же дни называет сервер.
+    static func isoDay(_ date: Date) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let c = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
 
     func register(nickname: String, birthYear: Int?) async {
         busy = true; defer { busy = false }
@@ -69,20 +107,35 @@ final class Store: ObservableObject {
         Demo.fill(self)
     }
 
+    /// Всё, что показывают «Сегодня», «Неделя» и «Прогресс», приходит с сервера.
+    /// Сервер не ответил или семьи на нём ещё нет — на экранах пример, и он подписан.
     func load() async {
-        guard registered else { return }
+        guard registered else {
+            if signedIn && onboarded && week == nil { Demo.fill(self) }
+            return
+        }
         busy = true; defer { busy = false }
         do {
             packs = try await api.packs()
             do { settings = try await api.settings(bear: bearId) }
             catch APIError.notFound { settings = try await api.save(settings, bear: bearId) }
-            week = try await api.week(bear: bearId)
-            report = try await api.report(bear: bearId)
+            let freshWeek = try await api.week(bear: bearId)
+            let freshReport = try await api.report(bear: bearId)
+            week = freshWeek; report = freshReport
             demo = false
-            await refreshDevice()
+            await loadTomorrow()
+            await refreshBear()
         } catch {
             Demo.fill(self)
         }
+    }
+
+    /// В воскресенье «завтра» — уже следующая неделя: её первый день спрашиваем отдельно.
+    private func loadTomorrow() async {
+        nextDay = nil
+        guard let w = week, let i = todayIndex, i == w.days.count - 1,
+              let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: .now) else { return }
+        nextDay = try? await api.week(bear: bearId, from: Store.isoDay(tomorrow)).days.first
     }
 
     func saveSettings() async {
@@ -91,6 +144,7 @@ final class Store: ObservableObject {
             settings = try await api.save(settings, bear: bearId)
             week = try await api.week(bear: bearId)
             report = try await api.report(bear: bearId)
+            await loadTomorrow()
         } catch { message = L("Не получилось сохранить: сервер не отвечает.", "Saqlab bo‘lmadi: server javob bermayapti.") }
     }
 
@@ -113,7 +167,9 @@ final class Store: ObservableObject {
     }
 
     func forget() {
-        bearId = ""; week = nil; report = nil; demo = false; onboarded = false; deviceName = ""; deviceOnline = false
+        bearId = ""; week = nil; report = nil; nextDay = nil; demo = false; onboarded = false; deviceName = ""; deviceOnline = false
+        volumeTask?.cancel(); volumeMoving = false
+        confirmed = nil; controlLocal = false; controlMessage = nil; paused = false; access = nil
     }
 
     func signIn(_ via: String, email: String = "") {
@@ -150,6 +206,162 @@ final class Store: ObservableObject {
     func refreshDevice() async {
         guard registered, !demo else { return }
         if let found = try? await api.device(bear: bearId) { apply(found) }
+    }
+
+    /// Всё про самого Мишку: устройство, что ему велено, демо или план.
+    func refreshBear() async {
+        await refreshDevice()
+        await refreshControl()
+        await refreshAccess()
+    }
+
+    /// Демо или занятия по плану. Сервер старой версии этого не знает — тогда ничего не показываем.
+    func refreshAccess() async {
+        guard registered, !demo else { return }
+        do {
+            access = try await api.access(bear: bearId)
+        } catch let e as APIError where e.oldServer {
+            access = nil
+        } catch {}
+    }
+
+    // MARK: Управление Мишкой
+
+    private enum ControlChange { case paused(Bool), volume(Int), music(Bool), sleep(String?) }
+
+    /// То, что сейчас на экране.
+    private var shownControl: BearControl {
+        BearControl(paused: paused, sleepAt: sleepAt.isEmpty ? nil : sleepAt, volume: Int((volume * 100).rounded()), music: music)
+    }
+
+    /// Что сейчас велено Мишке — с сервера.
+    func refreshControl() async {
+        guard registered, !demo else { return }
+        let edits = controlEdits
+        do {
+            let known = try await api.control(bear: bearId)
+            controlLocal = false
+            // Пока шёл запрос, родитель что-то поменял: этот ответ уже устарел, свежий придёт на само изменение.
+            if edits == controlEdits && controlBusy == 0 {
+                confirmed = known
+                settle()
+            }
+        } catch let e as APIError where e.oldServer {
+            controlLocal = true
+        } catch {}
+    }
+
+    func setPaused(_ on: Bool) {
+        rememberShown()
+        paused = on
+        send(.paused(on), sound: false)
+    }
+
+    func setMusic(_ on: Bool) {
+        rememberShown()
+        music = on
+        send(.music(on), sound: true)
+    }
+
+    /// time — «ЧЧ:мм» или пустая строка: времени сна нет.
+    func setSleep(_ time: String) {
+        rememberShown()
+        sleepAt = time
+        send(.sleep(time.isEmpty ? nil : time), sound: false)
+    }
+
+    /// Ползунок шлёт десятки значений подряд: ждём, пока палец остановится, и отправляем одно.
+    func setVolume(_ level: Double) {
+        rememberShown()
+        volume = level
+        volumeMoving = true
+        controlEdits += 1
+        volumeTask?.cancel()
+        volumeTask = Task {
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            if Task.isCancelled { return }
+            self.volumeMoving = false
+            self.send(.volume(Int((level * 100).rounded())), sound: true)
+        }
+    }
+
+    /// Перед первым изменением запоминаем, что было: к этому вернёмся, если сервер откажет.
+    private func rememberShown() {
+        if confirmed == nil { confirmed = shownControl }
+    }
+
+    /// Изменение уже на экране; отправляем его на сервер после тех, что ушли раньше.
+    private func send(_ change: ControlChange, sound: Bool) {
+        controlMessage = nil
+        controlEdits += 1
+        guard registered, !demo else { confirmed = shownControl; return }
+        let previous = controlChain
+        controlBusy += 1
+        controlChain = Task {
+            if let previous { await previous.value }
+            await self.push(change, sound: sound)
+        }
+    }
+
+    private func push(_ change: ControlChange, sound: Bool) async {
+        defer { controlBusy -= 1; settle() }
+        guard registered, !demo else { return }
+        var wanted = confirmed ?? shownControl
+        var clearSleep = false
+        switch change {
+        case .paused(let on): wanted.paused = on
+        case .volume(let level): wanted.volume = level
+        case .music(let on): wanted.music = on
+        case .sleep(let time): wanted.sleepAt = time; clearSleep = time == nil
+        }
+        do {
+            confirmed = try await api.save(wanted, clearSleep: clearSleep, bear: bearId)
+            controlLocal = false
+        } catch let e as APIError where e.oldServer {
+            // Сервер старой версии: управление остаётся в телефоне, ошибки не показываем.
+            controlLocal = true
+            confirmed = wanted
+        } catch {
+            controlMessage = controlProblem(error)
+            controlMessageSound = sound
+        }
+    }
+
+    /// Когда все изменения дошли или не дошли, на экране остаётся то, что на самом деле знает сервер:
+    /// принятое сохраняется, отвергнутое возвращается назад.
+    private func settle() {
+        guard controlBusy == 0, !volumeMoving, let known = confirmed else { return }
+        if paused != known.paused { paused = known.paused }
+        if music != known.music { music = known.music }
+        if sleepAt != (known.sleepAt ?? "") { sleepAt = known.sleepAt ?? "" }
+        let level = Double(known.volume) / 100
+        if abs(level - volume) > 0.004 { volume = level }
+    }
+
+    private func controlProblem(_ error: Error) -> String {
+        if let e = error as? APIError, case .offline = e {
+            return L("Не получилось: сервер не отвечает.", "Bo‘lmadi: server javob bermayapti.")
+        }
+        return L("Сервер не принял изменение.", "Server o‘zgarishni qabul qilmadi.")
+    }
+
+    enum EndResult { case example, sent, local, failed }
+
+    /// «Закончить занятие». Отправляем сразу и один раз: запоздавшая команда оборвала бы уже другое занятие.
+    func endSession() async -> EndResult {
+        controlMessage = nil
+        guard registered, !demo else { return .example }
+        do {
+            try await api.endSession(bear: bearId)
+            return .sent
+        } catch let e as APIError where e.oldServer {
+            controlLocal = true
+            return .local
+        } catch {
+            controlMessage = controlProblem(error)
+            controlMessageSound = false
+            return .failed
+        }
     }
 
     func unpair() async {
@@ -190,6 +402,10 @@ enum Demo {
     static let hello = ("Здравствуйте! Это поддержка AiQcha. Чем помочь?", "Assalomu alaykum! Bu AiQcha yordam xizmati. Qanday yordam bera olamiz?")
     static func fill(_ s: Store) {
         s.demo = true
+        // В примере нет ни завтрашнего дня из следующей недели, ни сведений о подписке: их знает только сервер.
+        s.nextDay = nil
+        s.access = nil
+        s.controlMessage = nil
         if s.chat.isEmpty {
             s.chat = [
                 ChatLine(fromParent: false, text: hello.0, textUz: hello.1),

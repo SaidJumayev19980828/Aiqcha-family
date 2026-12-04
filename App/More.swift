@@ -199,7 +199,9 @@ struct NewsScreen: View {
 
 struct SettingsScreen: View {
     @EnvironmentObject var store: Store
-    @State private var ended = false
+    @State private var ended: Store.EndResult = .example
+    @State private var endShown = false
+    @State private var ending = false
     private let sleepTimes = ["19:30", "20:00", "20:30", "21:00", "21:30"]
 
     var body: some View {
@@ -228,25 +230,42 @@ struct SettingsScreen: View {
 
             group(L("Управление Мишкой", "Ayiqchani boshqarish")) {
                 HStack(spacing: 8) {
-                    Button { store.paused.toggle() } label: {
+                    Button { store.setPaused(!store.paused) } label: {
                         Text(store.paused ? L("Продолжить", "Davom etish") : L("Пауза", "Pauza")).font(.golos(15, .semibold)).foregroundStyle(Ink.paper)
                             .frame(maxWidth: .infinity, minHeight: 48).background(Capsule().fill(Ink.ink))
                     }
                     .buttonStyle(.plain)
-                    Button { ended = true } label: {
-                        Text(L("Закончить занятие", "Tugatish")).font(.golos(15, .semibold)).foregroundStyle(Ink.ink)
+                    Button {
+                        ending = true
+                        Task {
+                            let result = await store.endSession()
+                            ending = false
+                            ended = result
+                            endShown = result != .failed
+                        }
+                    } label: {
+                        Text(L("Закончить занятие", "Tugatish")).font(.golos(15, .semibold)).foregroundStyle(ending ? Ink.muted : Ink.ink)
                             .frame(maxWidth: .infinity, minHeight: 48).overlay(Capsule().stroke(Ink.line, lineWidth: 1.5))
                     }
                     .buttonStyle(.plain)
+                    .disabled(ending)
                 }
                 .padding(.vertical, 12)
                 .overlay(alignment: .bottom) { Hairline() }
                 row(L("Время сна", "Uyqu vaqti")) {
                     Menu {
-                        ForEach(sleepTimes, id: \.self) { t in Button(L("с \(t)", "\(t) dan")) { store.sleepAt = t } }
+                        ForEach(sleepTimes, id: \.self) { t in Button(L("с \(t)", "\(t) dan")) { store.setSleep(t) } }
+                        Button(L("Не задано", "Belgilanmagan")) { store.setSleep("") }
                     } label: {
-                        Text(L("с \(store.sleepAt)", "\(store.sleepAt) dan")).font(.golos(15)).foregroundStyle(Ink.muted)
+                        Text(store.sleepAt.isEmpty ? L("не задано", "belgilanmagan") : L("с \(store.sleepAt)", "\(store.sleepAt) dan")).font(.golos(15)).foregroundStyle(Ink.muted)
                     }
+                }
+                // Честно о том, дойдёт ли команда до Мишки прямо сейчас.
+                if let note = reachNote {
+                    Text(note).font(.golos(13)).foregroundStyle(Ink.muted).lineSpacing(2).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
+                }
+                if let problem = store.controlMessage, !store.controlMessageSound {
+                    Text(problem).font(.golos(14, .medium)).foregroundStyle(Ink.red).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
                 }
             }
 
@@ -260,7 +279,7 @@ struct SettingsScreen: View {
 
             group(L("Звук и язык", "Ovoz va til")) {
                 row(L("Громкость", "Ovoz balandligi")) {
-                    Slider(value: $store.volume, in: 0...1).tint(Ink.ink).frame(width: 140)
+                    Slider(value: Binding(get: { store.volume }, set: { store.setVolume($0) }), in: 0...1).tint(Ink.ink).frame(width: 140)
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     Text(L("Язык приложения и Мишки", "Ilova va Ayiqcha tili")).font(.golos(16)).foregroundStyle(Ink.ink).padding(.top, 14)
@@ -268,9 +287,12 @@ struct SettingsScreen: View {
                         .padding(.bottom, 12)
                 }
                 .overlay(alignment: .bottom) { Hairline() }
-                Toggle(isOn: $store.music) { Text(L("Музыка в занятиях", "Mashg‘ulotlarda musiqa")).font(.golos(16)).foregroundStyle(Ink.ink) }
+                Toggle(isOn: Binding(get: { store.music }, set: { store.setMusic($0) })) { Text(L("Музыка в занятиях", "Mashg‘ulotlarda musiqa")).font(.golos(16)).foregroundStyle(Ink.ink) }
                     .toggleStyle(InkToggleStyle())
                     .frame(minHeight: 54)
+                if let problem = store.controlMessage, store.controlMessageSound {
+                    Text(problem).font(.golos(14, .medium)).foregroundStyle(Ink.red).fixedSize(horizontal: false, vertical: true).padding(.bottom, 8)
+                }
             }
 
             group(L("Оформление", "Ko‘rinish")) {
@@ -284,6 +306,7 @@ struct SettingsScreen: View {
 
             group(L("Аккаунт", "Hisob")) {
                 row(L("Вход", "Kirish")) { Text(providerName).font(.golos(15)).foregroundStyle(Ink.muted) }
+                if let access = accessLine { row(L("Подписка", "Obuna")) { Text(access).font(.golos(15)).foregroundStyle(Ink.muted) } }
                 if !store.email.isEmpty { row(L("Почта", "Pochta")) { Text(store.email).font(.golos(15)).foregroundStyle(Ink.muted) } }
                 VStack(alignment: .leading, spacing: 6) {
                     Text(L("Адрес сервера", "Server manzili")).font(.golos(16)).foregroundStyle(Ink.ink)
@@ -300,13 +323,69 @@ struct SettingsScreen: View {
                 .buttonStyle(.plain)
             }
 
-            Text(L("Пауза, конец занятия и время сна пока работают только в этом приложении: Мишка начнёт их слушаться, когда появится связь через сервер.", "Pauza, mashg‘ulotni tugatish va uyqu vaqti hozircha faqat shu ilovada ishlaydi: server orqali aloqa paydo bo‘lgach, Ayiqcha ularga amal qiladi."))
-                .font(.golos(12)).foregroundStyle(Ink.muted).padding(.top, 14)
+            // Сервер старой версии про управление не знает: оно пока живёт только в телефоне, и мы это говорим.
+            if store.controlLocal && !store.demo {
+                Text(L("Пауза, конец занятия и время сна пока работают только в этом приложении: Мишка начнёт их слушаться, когда появится связь через сервер.", "Pauza, mashg‘ulotni tugatish va uyqu vaqti hozircha faqat shu ilovada ishlaydi: server orqali aloqa paydo bo‘lgach, Ayiqcha ularga amal qiladi."))
+                    .font(.golos(12)).foregroundStyle(Ink.muted).padding(.top, 14)
+            }
         }
-        .task { await store.refreshDevice() }
-        .alert(L("Занятие закончено", "Mashg‘ulot tugadi"), isPresented: $ended) { Button(L("Хорошо", "Yaxshi"), role: .cancel) {} } message: {
-            Text(L("Мишка попрощается с ребёнком. Незаконченные блоки вернутся в другой день.", "Ayiqcha bola bilan xayrlashadi. Tugallanmagan qismlar boshqa kuni qaytadi."))
+        .task { await store.refreshBear() }
+        .alert(endTitle, isPresented: $endShown) { Button(L("Хорошо", "Yaxshi"), role: .cancel) {} } message: {
+            Text(endText)
         }
+    }
+
+    /// Мишка привязан к устройству и сейчас на связи: команда дойдёт сразу.
+    private var reachable: Bool { !store.deviceName.isEmpty && store.deviceOnline }
+
+    /// Что сказать рядом с управлением, когда команда не дойдёт до Мишки сразу.
+    var reachNote: String? {
+        if store.demo {
+            return store.registered
+                ? L("Сервер не отвечает: сейчас Мишке ничего не отправляется.", "Server javob bermayapti: hozir Ayiqchaga hech narsa yuborilmaydi.")
+                : L("Это пример: Мишке ничего не отправляется.", "Bu namuna: Ayiqchaga hech narsa yuborilmaydi.")
+        }
+        if store.controlLocal { return nil }
+        if store.deviceName.isEmpty {
+            return L("Мишка ещё не подключён к устройству ребёнка. Пауза, громкость и остальное сохранятся и начнут действовать, когда вы его подключите.",
+                     "Ayiqcha hali bola qurilmasiga ulanmagan. Pauza, ovoz va boshqa sozlamalar saqlanadi va uni ulaganingizdan keyin ishlay boshlaydi.")
+        }
+        if !store.deviceOnline {
+            return L("Мишка сейчас не на связи. Пауза, громкость и остальное дойдут до него, как только он выйдет на связь.",
+                     "Ayiqcha hozir aloqada emas. Pauza, ovoz va boshqa sozlamalar u aloqaga chiqishi bilan yetib boradi.")
+        }
+        return nil
+    }
+
+    var endTitle: String {
+        switch ended {
+        case .local: return L("Пока только в приложении", "Hozircha faqat ilovada")
+        case .sent where !reachable: return L("Команда отправлена", "Buyruq yuborildi")
+        default: return L("Занятие закончено", "Mashg‘ulot tugadi")
+        }
+    }
+
+    var endText: String {
+        switch ended {
+        case .local:
+            return L("Сервер ещё не передаёт эту команду Мишке.", "Server bu buyruqni hali Ayiqchaga yetkazmaydi.")
+        case .sent where store.deviceName.isEmpty:
+            return L("Мишка ещё не подключён к устройству ребёнка, поэтому заканчивать пока нечего.", "Ayiqcha hali bola qurilmasiga ulanmagan, shuning uchun hozircha tugatadigan mashg‘ulot yo‘q.")
+        case .sent where !store.deviceOnline:
+            return L("Мишка сейчас не на связи. Он получит команду, как только выйдет на связь.", "Ayiqcha hozir aloqada emas. Aloqaga chiqishi bilan buyruqni oladi.")
+        default:
+            return L("Мишка попрощается с ребёнком. Незаконченные блоки вернутся в другой день.", "Ayiqcha bola bilan xayrlashadi. Tugallanmagan qismlar boshqa kuni qaytadi.")
+        }
+    }
+
+    /// Демо или подписка — одной строкой; nil, если сервер этого не сказал.
+    var accessLine: String? {
+        guard let access = store.access else { return nil }
+        if access.byPlan {
+            guard let day = access.until, let until = store.untilText(day) else { return L("Активна", "Faol") }
+            return L("Активна \(until)", "\(until) faol")
+        }
+        return access.free ? L("Нет, сейчас демо", "Yo‘q, hozir demo") : nil
     }
 
     var deviceLine: String {

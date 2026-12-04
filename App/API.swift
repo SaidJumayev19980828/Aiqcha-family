@@ -30,8 +30,9 @@ struct BlockView: Codable, Identifiable {
     let editedByParent: Bool
     let returning: Bool
     let unit: UnitRef?
-    var titleRu: String
-    var titleUz: String
+    /// Названия может не быть, если задание на сервере не нашлось: тогда показываем вид блока.
+    var titleRu: String?
+    var titleUz: String?
     let alternatives: Int
 }
 
@@ -41,7 +42,7 @@ struct SessionView: Codable, Identifiable {
     let slot: Int
     let startTime: String?
     let plannedMinutes: Int
-    let status: String
+    var status: String
     let unit: UnitRef?
     var blocks: [BlockView]
 }
@@ -71,11 +72,11 @@ struct PlanReport: Codable {
     struct Week: Codable { let total: Int; let done: Int; let planned: Int; let missed: Int }
     struct Returning: Codable, Identifiable {
         let kind: String
-        let titleRu: String, titleUz: String
+        let titleRu: String?, titleUz: String?
         let outcome: String
         let skippedOn: String?
         let returnsOn: String?
-        var id: String { kind + titleRu + (skippedOn ?? "") }
+        var id: String { kind + (titleRu ?? "") + (skippedOn ?? "") }
     }
     let packSlug: String?
     let units: [Unit]
@@ -90,7 +91,36 @@ struct BearDevice: Codable {
     let online: Bool
 }
 
+/// Что родитель велел Мишке. Хранит сервер, устройство ребёнка забирает это оттуда.
+struct BearControl: Codable, Equatable {
+    var paused: Bool
+    /// «ЧЧ:мм» или nil — время сна не задано.
+    var sleepAt: String?
+    /// 0…100
+    var volume: Int
+    var music: Bool
+}
+
+/// Как сейчас работает Мишка: DEMO — бесплатные комнаты на устройстве ребёнка,
+/// PLAN — занятия по плану (подписка), until — до какого дня («ГГГГ-ММ-ДД»).
+struct BearAccess: Codable, Equatable {
+    let access: String
+    let until: String?
+    var byPlan: Bool { access == "PLAN" }
+    var free: Bool { access == "DEMO" }
+}
+
 enum APIError: Error { case offline, notFound, server(Int) }
+
+extension APIError {
+    /// Сервер старой версии: такого адреса у него ещё нет.
+    var oldServer: Bool {
+        switch self {
+        case .notFound, .server(405), .server(501): return true
+        default: return false
+        }
+    }
+}
 
 /// Клиент сервера. Ключ приложения первого этапа — тот же, что стоит на сервере по умолчанию для локальной проверки.
 struct API {
@@ -124,7 +154,10 @@ struct API {
 
     func packs() async throws -> [PackSummary] { try await get("/plan/packs") }
     func settings(bear: String) async throws -> PlanSettings { try await get("/bears/\(bear)/plan") }
-    func week(bear: String) async throws -> WeekView { try await get("/bears/\(bear)/plan/week") }
+    /// Семь дней плана; без from — с понедельника этой недели, from — «ГГГГ-ММ-ДД».
+    func week(bear: String, from: String? = nil) async throws -> WeekView {
+        try await get("/bears/\(bear)/plan/week" + (from.map { "?from=" + $0 } ?? ""))
+    }
     func report(bear: String) async throws -> PlanReport { try await get("/bears/\(bear)/plan/report") }
 
     func save(_ s: PlanSettings, bear: String) async throws -> PlanSettings {
@@ -147,6 +180,36 @@ struct API {
     func unpair(bear: String) async throws {
         _ = try await request("DELETE", "/bears/\(bear)/device")
     }
+
+    // MARK: Управление Мишкой и доступ
+
+    func control(bear: String) async throws -> BearControl { try await get("/bears/\(bear)/control") }
+
+    /// Как сказать серверу «времени сна больше нет». Договорённость с сервером ещё уточняется —
+    /// если она изменится, поправить нужно только эту строку.
+    private static var sleepCleared: Any { "" }
+
+    /// Пауза, громкость и музыка уходят всегда, все вместе: так запрос годится и серверу, который меняет
+    /// только присланное, и серверу, который ждёт все поля. Время сна — значение, знак «убрать»
+    /// или ничего, если его не было и нет.
+    func save(_ c: BearControl, clearSleep: Bool, bear: String) async throws -> BearControl {
+        var body: [String: Any] = ["paused": c.paused, "volume": c.volume, "music": c.music]
+        if let sleepAt = c.sleepAt {
+            body["sleepAt"] = sleepAt
+        } else if clearSleep {
+            body["sleepAt"] = API.sleepCleared
+        }
+        let data = try await request("PUT", "/bears/\(bear)/control", body: try JSONSerialization.data(withJSONObject: body))
+        return try JSONDecoder().decode(BearControl.self, from: data)
+    }
+
+    /// «Закончить занятие»: Мишка прощается с ребёнком.
+    func endSession(bear: String) async throws {
+        _ = try await request("POST", "/bears/\(bear)/control/end-session")
+    }
+
+    /// Демо или занятия по плану.
+    func access(bear: String) async throws -> BearAccess { try await get("/bears/\(bear)/access") }
 
     /// action: swap | remove | restore
     func block(_ id: String, _ action: String) async throws -> BlockView {
