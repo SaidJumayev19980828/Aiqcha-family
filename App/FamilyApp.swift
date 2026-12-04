@@ -17,7 +17,8 @@ struct FamilyApp: App {
 /// Для проверки в облачной сборке: запуск с «-screen имя» сразу открывает нужный экран с примером.
 /// Добавки к имени: -dark, -uz; -live — как будто ответил сервер (без подписи «пример», занятия по плану);
 /// -free — у Мишки демо, занятий по плану ещё не было; -away — Мишка привязан, но не на связи;
-/// -nobear — устройство ребёнка ещё не подключено.
+/// -nobear — устройство ребёнка ещё не подключено. Экран входа: login — прежний, без сервера входа;
+/// login-mail — сервер включил только почту; login-apple — почту и Apple; code — ввод кода из письма.
 @MainActor
 enum Shots {
     static var requested: String? {
@@ -31,11 +32,13 @@ enum Shots {
         let dark = name.contains("-dark"), uz = name.contains("-uz")
         let live = name.contains("-live"), free = name.contains("-free")
         let away = name.contains("-away"), nobear = name.contains("-nobear")
-        let base = ["-dark", "-uz", "-live", "-free", "-away", "-nobear"].reduce(name) { $0.replacingOccurrences(of: $1, with: "") }
+        let mail = name.contains("-mail"), apple = name.contains("-apple")
+        let base = ["-dark", "-uz", "-live", "-free", "-away", "-nobear", "-mail", "-apple"].reduce(name) { $0.replacingOccurrences(of: $1, with: "") }
         Group {
             switch base {
             case "login": NavigationStack { LoginScreen() }
             case "email": NavigationStack { EmailLoginScreen() }
+            case "code": NavigationStack { EmailLoginScreen(email: "name@gmail.com", sent: true) }
             case "intro": NavigationStack { IntroduceScreen() }
             case "mode": NavigationStack { ModeScreen() }
             case "pair": NavigationStack { PairScreen() }
@@ -53,7 +56,8 @@ enum Shots {
         .onAppear {
             store.lang = uz ? "uz" : "ru"
             store.appearance = dark ? "dark" : "light"
-            guard !["login", "email"].contains(base) else { return }
+            store.loginMode = mail || apple ? .server(AuthProviders(email: true, apple: apple, google: false, telegram: false)) : .legacy
+            guard !["login", "email", "code"].contains(base) else { return }
             store.nickname = "Амир"
             store.signedIn = true
             store.provider = "google"

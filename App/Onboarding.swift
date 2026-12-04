@@ -30,51 +30,187 @@ struct LoginScreen: View {
             Spacer(minLength: 16)
 
             VStack(spacing: 10) {
-                Button { store.signIn("apple") } label: {
-                    Label(L("Войти через Apple", "Apple orqali kirish"), systemImage: "apple.logo").font(.golos(16, .semibold))
-                        .foregroundStyle(Ink.paper).frame(maxWidth: .infinity, minHeight: 54)
-                        .background(Capsule().fill(Ink.ink))
+                if let message = store.loginMessage {
+                    Text(message).font(.golos(14, .medium)).foregroundStyle(Ink.red)
+                        .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .buttonStyle(.plain)
-                HStack(spacing: 10) {
-                    OutlineButton(title: "Google") { store.signIn("google") }
-                    OutlineButton(title: "Telegram") { store.signIn("telegram") }
+                if showApple {
+                    Button { Task { await store.signInWithApple() } } label: {
+                        Label(L("Войти через Apple", "Apple orqali kirish"), systemImage: "apple.logo").font(.golos(16, .semibold))
+                            .foregroundStyle(Ink.paper).frame(maxWidth: .infinity, minHeight: 54)
+                            .background(Capsule().fill(Ink.ink))
+                    }
+                    .buttonStyle(.plain)
                 }
-                NavigationLink { EmailLoginScreen() } label: {
-                    Text(L("Войти по почте", "Pochta orqali kirish")).font(.golos(16, .semibold)).foregroundStyle(Ink.ink)
-                        .underline(true, color: Ink.honey)
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                if legacy {
+                    HStack(spacing: 10) {
+                        OutlineButton(title: "Google") { store.legacySignIn("google") }
+                        OutlineButton(title: "Telegram") { store.legacySignIn("telegram") }
+                    }
+                }
+                if showEmail {
+                    NavigationLink { EmailLoginScreen() } label: {
+                        if showApple {
+                            Text(L("Войти по почте", "Pochta orqali kirish")).font(.golos(16, .semibold)).foregroundStyle(Ink.ink)
+                                .underline(true, color: Ink.honey)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        } else {
+                            // Почта — единственный способ: она и есть главная кнопка.
+                            Text(L("Войти по почте", "Pochta orqali kirish")).font(.golos(16, .semibold)).foregroundStyle(Ink.paper)
+                                .frame(maxWidth: .infinity, minHeight: 54)
+                                .background(Capsule().fill(Ink.ink))
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+                if !showApple && !showEmail {
+                    Text(L("Вход сейчас недоступен. Попробуйте позже.", "Kirish hozircha ishlamayapti. Keyinroq urinib ko‘ring."))
+                        .font(.golos(15)).foregroundStyle(Ink.muted).frame(maxWidth: .infinity, minHeight: 44)
                 }
             }
             .padding(.horizontal, 24).padding(.bottom, 20)
         }
         .background(Ink.paper.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+        .task { await store.loadProviders() }
     }
+
+    /// Прежний экран без проверки: у сервера нет входа или он недоступен.
+    private var legacy: Bool { store.loginMode == .legacy }
+    /// Способы, которые включил сервер; nil — он ещё не ответил или входа у него нет.
+    private var providers: AuthProviders? {
+        if case .server(let found) = store.loginMode { return found }
+        return nil
+    }
+    /// Google и Telegram в приложении пока не сделаны: даже если сервер их включит, кнопок не будет.
+    private var showApple: Bool { legacy || providers?.apple == true }
+    /// Пока сервер не ответил, показываем только почту.
+    private var showEmail: Bool { legacy || store.loginMode == .loading || providers?.email == true }
 }
 
+/// Вход по почте: адрес → код из письма. Пароля нет.
 struct EmailLoginScreen: View {
     @EnvironmentObject var store: Store
-    @State private var email = ""
+    @State private var email: String
     @State private var code = ""
-    @State private var sent = false
-    private var emailOK: Bool { email.contains("@") && email.contains(".") }
+    @State private var sent: Bool
+    @State private var busy = false
+    @State private var problem: String?
+    /// Сколько секунд осталось до «Отправить ещё раз».
+    @State private var wait: Int
+    /// Номер отправки: с каждой новой отсчёт начинается заново.
+    @State private var round = 0
+    /// Код, который уже проверяли: тот же самый второй раз сам не уходит.
+    @State private var tried = ""
+
+    /// Для картинок в сборке можно открыть сразу второй шаг.
+    init(email: String = "", sent: Bool = false) {
+        _email = State(initialValue: email)
+        _sent = State(initialValue: sent)
+        _wait = State(initialValue: sent ? 60 : 0)
+    }
+
+    private var address: String { email.trimmingCharacters(in: .whitespaces) }
+    private var emailOK: Bool { address.contains("@") && address.contains(".") }
+    private var digits: String { code.filter(\.isNumber) }
 
     var body: some View {
         let _ = store.lang
         Screen(back: true) {
-            Text(L("Вход по почте", "Pochta orqali kirish")).font(.golos(32, .heavy)).foregroundStyle(Ink.ink)
-            Text(L("Пароль не нужен: каждый раз пришлём новый код.", "Parol kerak emas: har safar yangi kod yuboramiz.")).font(.golos(16)).foregroundStyle(Ink.muted).padding(.top, 6)
-            LineField(label: L("Почта", "Pochta"), placeholder: "name@gmail.com", text: $email, keyboard: .emailAddress).padding(.top, 26)
-            if sent {
-                LineField(label: L("Код из письма", "Xatdagi kod"), placeholder: L("6 цифр", "6 ta raqam"), text: $code, keyboard: .numberPad).padding(.top, 22)
-                Text(L("Письма нет? Проверьте «Спам».", "Xat kelmadimi? «Spam»ni tekshiring.")).font(.golos(14)).foregroundStyle(Ink.muted).padding(.top, 8)
-                InkButton(title: L("Войти", "Kirish"), enabled: code.filter(\.isNumber).count == 6) {
-                    store.signIn("email", email: email.trimmingCharacters(in: .whitespaces))
-                }
-                .padding(.top, 28)
+            if sent { codeStep } else { emailStep }
+        }
+    }
+
+    @ViewBuilder
+    private var emailStep: some View {
+        Text(L("Вход по почте", "Pochta orqali kirish")).font(.golos(32, .heavy)).foregroundStyle(Ink.ink)
+        Text(L("Пароль не нужен: каждый раз пришлём новый код.", "Parol kerak emas: har safar yangi kod yuboramiz.")).font(.golos(16)).foregroundStyle(Ink.muted).padding(.top, 6)
+        LineField(label: L("Почта", "Pochta"), placeholder: "name@gmail.com", text: $email, keyboard: .emailAddress).padding(.top, 26)
+        problemLine
+        InkButton(title: busy ? L("Отправляем…", "Yuborilmoqda…") : L("Получить код", "Kod olish"), enabled: emailOK && !busy) { requestCode() }
+            .padding(.top, 28)
+    }
+
+    @ViewBuilder
+    private var codeStep: some View {
+        Text(L("Мы отправили код", "Kod yubordik")).font(.golos(32, .heavy)).foregroundStyle(Ink.ink)
+        Text(L("На \(address). Введите 6 цифр из письма.", "\(address) manziliga. Xatdagi 6 ta raqamni kiriting."))
+            .font(.golos(16)).foregroundStyle(Ink.muted).lineSpacing(2).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
+        LineField(label: L("Код из письма", "Xatdagi kod"), placeholder: L("6 цифр", "6 ta raqam"), text: $code, keyboard: .numberPad).padding(.top, 26)
+            .onChange(of: code) { _, _ in
+                // Шестая цифра — сразу проверяем, кнопку нажимать не нужно.
+                if digits.count == 6 && digits != tried && !busy { checkCode() }
+            }
+        problemLine
+        InkButton(title: busy ? L("Проверяем…", "Tekshirilmoqda…") : L("Войти", "Kirish"), enabled: digits.count == 6 && !busy) { checkCode() }
+            .padding(.top, 28)
+        Group {
+            if wait > 0 {
+                Text(L("Отправить ещё раз можно через \(wait) с", "\(wait) soniyadan keyin qayta yuborish mumkin"))
+                    .font(.golos(15)).foregroundStyle(Ink.muted)
             } else {
-                InkButton(title: L("Получить код", "Kod olish"), enabled: emailOK) { sent = true }.padding(.top, 28)
+                Button(L("Отправить код ещё раз", "Kodni qayta yuborish")) { requestCode() }
+                    .font(.golos(15, .semibold)).foregroundStyle(Ink.blue).disabled(busy)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 44).padding(.top, 8)
+        Text(L("Письма нет? Проверьте «Спам».", "Xat kelmadimi? «Spam»ni tekshiring.")).font(.golos(14)).foregroundStyle(Ink.muted)
+            .frame(maxWidth: .infinity)
+            .task(id: round) {
+                // Отсчёт до повторной отправки: раз в секунду, пока экран открыт.
+                while wait > 0 {
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    if Task.isCancelled { return }
+                    wait -= 1
+                }
+            }
+    }
+
+    @ViewBuilder
+    private var problemLine: some View {
+        if let problem {
+            Text(problem).font(.golos(14, .medium)).foregroundStyle(Ink.red).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
+        }
+    }
+
+    private var noServer: String {
+        L("Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.", "Server bilan aloqa yo‘q. Internetni tekshirib, qayta urinib ko‘ring.")
+    }
+    private var failed: String { L("Не получилось. Попробуйте ещё раз.", "Bo‘lmadi. Qayta urinib ko‘ring.") }
+
+    private func requestCode() {
+        busy = true; problem = nil
+        Task {
+            let result = await store.emailStart(address)
+            busy = false
+            switch result {
+            case .sent:
+                sent = true; code = ""; tried = ""; wait = 60; round += 1
+            case .tooSoon:
+                // Код уже ушёл меньше минуты назад: он действует, новый пока не нужен.
+                sent = true
+                if wait == 0 { wait = 60; round += 1 }
+                problem = L("Код уже отправлен. Новый можно запросить через минуту.", "Kod allaqachon yuborilgan. Yangisini bir daqiqadan keyin so‘rash mumkin.")
+            case .noServer: problem = noServer
+            case .failed: problem = failed
+            }
+        }
+    }
+
+    private func checkCode() {
+        let entered = digits
+        busy = true; problem = nil; tried = entered
+        Task {
+            let result = await store.emailVerify(address, code: entered)
+            busy = false
+            switch result {
+            case .ok: break
+            case .wrongCode:
+                problem = L("Код не подошёл. Проверьте цифры или запросите новый.", "Kod to‘g‘ri kelmadi. Raqamlarni tekshiring yoki yangisini so‘rang.")
+            case .tooMany:
+                problem = L("Слишком много попыток. Запросите новый код.", "Urinishlar juda ko‘p. Yangi kod so‘rang.")
+            case .noServer: problem = noServer; tried = ""
+            case .failed: problem = failed; tried = ""
             }
         }
     }

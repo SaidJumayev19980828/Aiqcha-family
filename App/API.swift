@@ -147,19 +147,27 @@ extension APIError {
 struct API {
     var base: String
     var key = "dev-app-key"
+    /// Вход родителя: если он есть, уходит с каждым запросом.
+    var token: String? = nil
 
-    private func request(_ method: String, _ path: String, body: Data? = nil) async throws -> Data {
+    /// Запрос как есть: код ответа и тело. Бросает только offline — когда сервер не ответил вовсе.
+    func raw(_ method: String, _ path: String, body: Data? = nil) async throws -> (code: Int, data: Data) {
         guard let url = URL(string: base.trimmingCharacters(in: .whitespaces) + "/api/v1" + path) else { throw APIError.offline }
         var r = URLRequest(url: url, timeoutInterval: 6)
         r.httpMethod = method
         r.setValue(key, forHTTPHeaderField: "X-Aiqcha-Key")
+        if let token, !token.isEmpty { r.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
         if let body { r.httpBody = body; r.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         let data: Data, response: URLResponse
         do { (data, response) = try await URLSession.shared.data(for: r) } catch { throw APIError.offline }
-        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-        if code == 404 { throw APIError.notFound }
-        guard (200..<300).contains(code) else { throw APIError.server(code) }
-        return data
+        return ((response as? HTTPURLResponse)?.statusCode ?? 0, data)
+    }
+
+    private func request(_ method: String, _ path: String, body: Data? = nil) async throws -> Data {
+        let answer = try await raw(method, path, body: body)
+        if answer.code == 404 { throw APIError.notFound }
+        guard (200..<300).contains(answer.code) else { throw APIError.server(answer.code) }
+        return answer.data
     }
 
     private func get<T: Decodable>(_ path: String) async throws -> T {

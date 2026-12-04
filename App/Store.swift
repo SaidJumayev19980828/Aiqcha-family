@@ -23,10 +23,25 @@ final class Store: ObservableObject {
     @Published var langMessage: String?
     @Published var birthYear = Store.saved.object(forKey: "birthYear") as? Int ?? (Calendar.current.component(.year, from: .now) - 3) { didSet { Self.saved.set(birthYear, forKey: "birthYear") } }
 
-    // Вход. Пока это только экран: настоящий вход через Apple, Google, Telegram и почту появится вместе с сервером входа.
+    // Вход. Настоящий — по почте с кодом и через Apple, если сервер их включил.
+    // Если у сервера входа ещё нет, остаётся прежний экран без проверки: см. «Временный вход без сервера».
     @Published var signedIn = Store.saved.bool(forKey: "signedIn") { didSet { Self.saved.set(signedIn, forKey: "signedIn") } }
     @Published var provider = Store.saved.string(forKey: "provider") ?? "" { didSet { Self.saved.set(provider, forKey: "provider") } }
     @Published var email = Store.saved.string(forKey: "email") ?? "" { didSet { Self.saved.set(email, forKey: "email") } }
+    /// Ключ входа. Лежит в связке ключей телефона; nil — входа через сервер не было.
+    @Published private(set) var token: String? = Keychain.read("token")
+    @Published var accountId = Store.saved.string(forKey: "accountId") ?? "" { didSet { Self.saved.set(accountId, forKey: "accountId") } }
+    /// Что показывать на экране входа.
+    enum LoginMode: Equatable {
+        /// Сервер ещё не ответил, какие способы включены: показываем только почту.
+        case loading
+        case server(AuthProviders)
+        /// У сервера нет входа или он недоступен: прежний экран без проверки.
+        case legacy
+    }
+    @Published var loginMode = LoginMode.loading
+    /// Короткая строка на экране входа: «вход устарел», «не получилось войти через Apple».
+    @Published var loginMessage: String?
 
     /// Режим «Пусть Мишка решает»: ИИ сам меняет план и пишет итоги. По умолчанию выключен.
     @Published var aiMode = Store.saved.bool(forKey: "aiMode") { didSet { Self.saved.set(aiMode, forKey: "aiMode") } }
@@ -88,7 +103,7 @@ final class Store: ObservableObject {
         return saved
     }
 
-    var api: API { API(base: server) }
+    var api: API { API(base: server, token: token) }
     var registered: Bool { !bearId.isEmpty }
     var sessionMinutes: Int { settings.dailyMinutes / max(1, settings.sessionsPerDay) }
 
@@ -195,14 +210,151 @@ final class Store: ObservableObject {
         confirmed = nil; controlLocal = false; controlMessage = nil; paused = false; access = nil
     }
 
-    func signIn(_ via: String, email: String = "") {
+    // MARK: Вход
+
+    /// Первое, что делает приложение: проверяет вход и загружает данные.
+    func start() async {
+        await checkSession()
+        await load()
+    }
+
+    /// Ключ входа ещё действует? Если сервер его не узнал — выходим на экран входа и говорим почему.
+    private func checkSession() async {
+        guard token != nil else { return }
+        do {
+            adopt(try await api.me(), via: provider, email: "")
+        } catch AuthError.expired {
+            signOutHere()
+            loginMessage = L("Вход устарел. Войдите ещё раз.", "Kirish muddati tugadi. Qaytadan kiring.")
+        } catch {}
+    }
+
+    /// Какие способы входа включены на сервере. Старый или недоступный сервер — прежний экран.
+    func loadProviders() async {
+        if Shots.requested != nil { return }
+        do {
+            loginMode = .server(try await api.providers())
+        } catch AuthError.oldServer {
+            loginMode = .legacy
+        } catch AuthError.offline {
+            loginMode = .legacy
+        } catch {
+            if loginMode == .loading { loginMode = .server(AuthProviders(email: true, apple: false, google: false, telegram: false)) }
+        }
+    }
+
+    enum CodeSent { case sent, tooSoon, noServer, failed }
+
+    /// Попросить код на почту.
+    func emailStart(_ email: String) async -> CodeSent {
+        if loginMode == .legacy { return .sent }
+        do {
+            try await api.emailStart(email: email, lang: lang)
+            return .sent
+        } catch AuthError.tooSoon {
+            return .tooSoon
+        } catch AuthError.offline {
+            return .noServer
+        } catch AuthError.oldServer {
+            loginMode = .legacy
+            return .sent
+        } catch {
+            return .failed
+        }
+    }
+
+    enum CodeResult { case ok, wrongCode, tooMany, noServer, failed }
+
+    /// Войти по коду из письма.
+    func emailVerify(_ email: String, code: String) async -> CodeResult {
+        if loginMode == .legacy { legacySignIn("email", email: email); return .ok }
+        do {
+            adopt(try await api.emailVerify(email: email, code: code, familyId: familyId), via: "email", email: email)
+            await load()
+            return .ok
+        } catch AuthError.wrongCode {
+            return .wrongCode
+        } catch AuthError.tooMany {
+            return .tooMany
+        } catch AuthError.offline {
+            return .noServer
+        } catch {
+            return .failed
+        }
+    }
+
+    /// Вход через Apple: системное окно отдаёт identityToken, сервер его проверяет.
+    func signInWithApple() async {
+        loginMessage = nil
+        if loginMode == .legacy { legacySignIn("apple"); return }
+        do {
+            let identity = try await AppleSignIn().identityToken()
+            adopt(try await api.apple(identityToken: identity, familyId: familyId), via: "apple", email: "")
+            await load()
+        } catch AppleSignIn.Failure.cancelled {
+            // Родитель сам закрыл окно — говорить не о чем.
+        } catch AuthError.notConfigured {
+            loginMessage = L("Вход через Apple на сервере пока не настроен. Войдите по почте.", "Apple orqali kirish serverda hali sozlanmagan. Pochta orqali kiring.")
+        } catch AuthError.offline {
+            loginMessage = L("Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.", "Server bilan aloqa yo‘q. Internetni tekshirib, qayta urinib ko‘ring.")
+        } catch {
+            loginMessage = L("Не получилось войти через Apple. Попробуйте ещё раз или войдите по почте.", "Apple orqali kirib bo‘lmadi. Qayta urinib ko‘ring yoki pochta orqali kiring.")
+        }
+    }
+
+    /// Сервер узнал родителя: запоминаем ключ входа и берём его семью — ту, что уже в телефоне, или первую.
+    /// Если семьи у него ещё нет, дальше идёт знакомство, как обычно.
+    private func adopt(_ session: Session, via: String, email: String) {
+        if let fresh = session.token, !fresh.isEmpty {
+            token = fresh
+            Keychain.save(fresh, as: "token")
+        }
+        accountId = session.accountId
         provider = via
         if !email.isEmpty { self.email = email }
+        let families = session.families.filter { !$0.children.isEmpty }
+        if let family = families.first(where: { $0.familyId == familyId }) ?? families.first {
+            let child = family.children.first { $0.bearId == bearId } ?? family.children[0]
+            if child.bearId != bearId {
+                // Другой Мишка, чем был в телефоне: прежние данные и пример убираем, имя и язык берём с сервера.
+                week = nil; report = nil; nextDay = nil; demo = false; access = nil; confirmed = nil
+                deviceName = ""; deviceOnline = false
+                if let name = child.nickname, !name.isEmpty { nickname = name }
+                if let year = child.birthYear { birthYear = year }
+                if let spoken = child.lang, spoken == "ru" || spoken == "uz" { lang = spoken }
+                bearId = child.bearId
+            }
+            familyId = family.familyId
+            childId = child.childId
+            langPending = false
+            onboarded = true
+        }
+        loginMessage = nil
         signedIn = true
     }
 
+    /// «Выйти»: сервер забывает ключ входа, телефон — ключ и данные семьи.
     func signOut() {
+        let leaving = api
+        if token != nil { Task { await leaving.logout() } }
+        signOutHere()
+    }
+
+    private func signOutHere() {
+        token = nil
+        Keychain.delete("token")
+        accountId = ""
         forget(); signedIn = false; provider = ""; email = ""; chat = []
+    }
+
+    // MARK: Временный вход без сервера
+    // Только пока у сервера нет входа (404 на /auth/providers) или он недоступен: любая кнопка просто пускает дальше,
+    // как было раньше. Когда сервер с входом будет работать всегда, это место и LoginMode.legacy нужно убрать.
+
+    func legacySignIn(_ via: String, email: String = "") {
+        provider = via
+        if !email.isEmpty { self.email = email }
+        signedIn = true
     }
 
     enum PairResult { case paired, wrongCode, noServer }

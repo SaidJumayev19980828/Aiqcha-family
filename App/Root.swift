@@ -14,7 +14,7 @@ struct RootView: View {
             }
         }
         .tint(Ink.ink)
-        .task { await store.load() }
+        .task { await store.start() }
     }
 }
 
