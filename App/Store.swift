@@ -4,7 +4,7 @@ import SwiftUI
 @MainActor
 final class Store: ObservableObject {
     private static let saved = UserDefaults.standard
-    @Published var server = Store.saved.string(forKey: "server") ?? "http://localhost:8080" { didSet { Self.saved.set(server, forKey: "server") } }
+    @Published var server = Store.homeServer(Store.saved.string(forKey: "server")) { didSet { Self.saved.set(server, forKey: "server") } }
     @Published var bearId = Store.saved.string(forKey: "bearId") ?? "" { didSet { Self.saved.set(bearId, forKey: "bearId") } }
     @Published var nickname = Store.saved.string(forKey: "nickname") ?? "" { didSet { Self.saved.set(nickname, forKey: "nickname") } }
     @Published var lang = Store.saved.string(forKey: "lang") ?? "ru" { didSet { Self.saved.set(lang, forKey: "lang"); Lang.uz = lang == "uz" } }
@@ -67,6 +67,13 @@ final class Store: ObservableObject {
     @Published var demo = false
     @Published var busy = false
     @Published var message: String?
+
+    /// Адрес сервера по умолчанию — Мак дома. Пустой или «localhost» (с телефона он недостижим) заменяем на него.
+    nonisolated static func homeServer(_ saved: String?) -> String {
+        let home = "http://MacBooks-MacBook-Pro.local:8080"
+        guard let saved, !saved.isEmpty, !saved.contains("localhost") else { return home }
+        return saved
+    }
 
     var api: API { API(base: server) }
     var registered: Bool { !bearId.isEmpty }
