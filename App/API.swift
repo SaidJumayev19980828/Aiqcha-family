@@ -167,10 +167,16 @@ struct API {
     }
 
     func createFamily(nickname: String, birthYear: Int?, lang: String) async throws -> FamilyCreated {
-        var child: [String: Any] = ["nickname": nickname]
+        var child: [String: Any] = ["nickname": nickname, "lang": lang]
         if let birthYear { child["birthYear"] = birthYear }
         let body = try JSONSerialization.data(withJSONObject: ["locale": lang, "child": child])
         return try JSONDecoder().decode(FamilyCreated.self, from: try await request("POST", "/families", body: body))
+    }
+
+    /// Язык ребёнка — на нём говорит Мишка; устройство ребёнка берёт его с сервера.
+    func updateChild(family: String, child: String, lang: String) async throws {
+        let body = try JSONSerialization.data(withJSONObject: ["lang": lang])
+        _ = try await request("PATCH", "/families/\(family)/children/\(child)", body: body)
     }
 
     func packs() async throws -> [PackSummary] { try await get("/plan/packs") }

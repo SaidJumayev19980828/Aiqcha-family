@@ -285,6 +285,9 @@ struct SettingsScreen: View {
                     Text(L("Язык приложения и Мишки", "Ilova va Ayiqcha tili")).font(.golos(16)).foregroundStyle(Ink.ink).padding(.top, 14)
                     Chips(items: [("ru", "Русский"), ("uz", "O‘zbekcha")], selected: store.lang) { store.lang = $0 }
                         .padding(.bottom, 12)
+                    if let problem = store.langMessage {
+                        Text(problem).font(.golos(13)).foregroundStyle(Ink.honeyDeep).fixedSize(horizontal: false, vertical: true).padding(.bottom, 12)
+                    }
                 }
                 .overlay(alignment: .bottom) { Hairline() }
                 Toggle(isOn: musicBinding) { Text(L("Музыка в занятиях", "Mashg‘ulotlarda musiqa")).font(.golos(16)).foregroundStyle(Ink.ink) }

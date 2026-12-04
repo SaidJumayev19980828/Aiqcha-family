@@ -7,7 +7,20 @@ final class Store: ObservableObject {
     @Published var server = Store.homeServer(Store.saved.string(forKey: "server")) { didSet { Self.saved.set(server, forKey: "server") } }
     @Published var bearId = Store.saved.string(forKey: "bearId") ?? "" { didSet { Self.saved.set(bearId, forKey: "bearId") } }
     @Published var nickname = Store.saved.string(forKey: "nickname") ?? "" { didSet { Self.saved.set(nickname, forKey: "nickname") } }
-    @Published var lang = Store.saved.string(forKey: "lang") ?? "ru" { didSet { Self.saved.set(lang, forKey: "lang"); Lang.uz = lang == "uz" } }
+    /// Язык приложения и Мишки. Устройство ребёнка берёт язык с сервера, поэтому каждое изменение уходит туда.
+    @Published var lang = Store.saved.string(forKey: "lang") ?? "ru" {
+        didSet {
+            Self.saved.set(lang, forKey: "lang"); Lang.uz = lang == "uz"
+            if lang != oldValue { langPending = true; Task { await pushLang() } }
+        }
+    }
+    /// Семья и ребёнок на сервере: нужны, чтобы сменить язык ребёнка. Пусто у тех, кто зарегистрировался до этой версии.
+    @Published var familyId = Store.saved.string(forKey: "familyId") ?? "" { didSet { Self.saved.set(familyId, forKey: "familyId") } }
+    @Published var childId = Store.saved.string(forKey: "childId") ?? "" { didSet { Self.saved.set(childId, forKey: "childId") } }
+    /// Язык ещё не дошёл до сервера: отправим при следующей загрузке.
+    private var langPending = Store.saved.bool(forKey: "langPending") { didSet { Self.saved.set(langPending, forKey: "langPending") } }
+    /// Язык не удалось отправить: короткая строка под выбором языка.
+    @Published var langMessage: String?
     @Published var birthYear = Store.saved.object(forKey: "birthYear") as? Int ?? (Calendar.current.component(.year, from: .now) - 3) { didSet { Self.saved.set(birthYear, forKey: "birthYear") } }
 
     // Вход. Пока это только экран: настоящий вход через Apple, Google, Telegram и почту появится вместе с сервером входа.
@@ -101,6 +114,8 @@ final class Store: ObservableObject {
             let made = try await api.createFamily(nickname: nickname, birthYear: birthYear, lang: lang)
             self.nickname = nickname
             bearId = made.bearId
+            familyId = made.familyId; childId = made.childId
+            langPending = false
             message = nil
             await load()
         } catch {
@@ -132,6 +147,7 @@ final class Store: ObservableObject {
             demo = false
             await loadTomorrow()
             await refreshBear()
+            if langPending { await pushLang() }
         } catch {
             Demo.fill(self)
         }
@@ -174,7 +190,7 @@ final class Store: ObservableObject {
     }
 
     func forget() {
-        bearId = ""; week = nil; report = nil; nextDay = nil; demo = false; onboarded = false; deviceName = ""; deviceOnline = false
+        bearId = ""; familyId = ""; childId = ""; langPending = false; langMessage = nil; week = nil; report = nil; nextDay = nil; demo = false; onboarded = false; deviceName = ""; deviceOnline = false
         volumeTask?.cancel(); volumeMoving = false
         confirmed = nil; controlLocal = false; controlMessage = nil; paused = false; access = nil
     }
@@ -213,6 +229,22 @@ final class Store: ObservableObject {
     func refreshDevice() async {
         guard registered, !demo else { return }
         if let found = try? await api.device(bear: bearId) { apply(found) }
+    }
+
+    /// Отправить язык ребёнка на сервер. Семьи на сервере нет — язык уйдёт вместе с регистрацией.
+    func pushLang() async {
+        guard registered, !demo, langPending else { return }
+        guard !familyId.isEmpty, !childId.isEmpty else { langPending = false; return }
+        let sending = lang
+        do {
+            try await api.updateChild(family: familyId, child: childId, lang: sending)
+            if sending == lang { langPending = false }
+            langMessage = nil
+        } catch APIError.notFound {
+            langPending = false
+        } catch {
+            langMessage = L("Язык сохранён в телефоне. Мишке он придёт, когда сервер ответит.", "Til telefonda saqlandi. Server javob berganda Ayiqchaga yetib boradi.")
+        }
     }
 
     /// Всё про самого Мишку: устройство, что ему велено, демо или план.

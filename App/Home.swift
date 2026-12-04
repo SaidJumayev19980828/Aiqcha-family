@@ -68,16 +68,16 @@ struct AccessNote: View {
             if access.byPlan {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(planTitle(access)).font(.golos(15, .semibold)).foregroundStyle(Ink.ink).fixedSize(horizontal: false, vertical: true)
-                    Text(L("Мишка ведёт занятия по вашему плану; без подписки остаётся демо — бесплатные комнаты на устройстве ребёнка.",
-                           "Ayiqcha mashg‘ulotlarni sizning rejangiz bo‘yicha o‘tkazadi; obunasiz demo qoladi — bola qurilmasidagi bepul xonalar."))
+                    Text(L("Мишка сам ведёт ребёнка по занятиям дня, по порядку. В демо ребёнок сам выбирает портал на поляне.",
+                           "Ayiqcha bolani kunning mashg‘ulotlari bo‘yicha tartib bilan o‘zi olib boradi. Demoda bola o‘tloqdagi portalni o‘zi tanlaydi."))
                         .font(.golos(13)).foregroundStyle(Ink.muted).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.top, 8)
             } else if access.free {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(L("Сейчас демо", "Hozir demo")).font(.golos(17, .semibold)).foregroundStyle(Ink.ink)
-                    Text(L("Демо — это бесплатные комнаты на устройстве ребёнка; занятия по плану начнутся вместе с подпиской. Собрать план можно уже сейчас.",
-                           "Demo — bola qurilmasidagi bepul xonalar; reja bo‘yicha mashg‘ulotlar obuna bilan boshlanadi. Rejani hozirdanoq tuzib qo‘yish mumkin."))
+                    Text(L("В демо ребёнок сам выбирает портал на поляне. С подпиской выбора нет: Мишка ведёт его по занятиям дня по порядку. Собрать план можно уже сейчас.",
+                           "Demoda bola o‘tloqdagi portalni o‘zi tanlaydi. Obuna bilan tanlov yo‘q: Ayiqcha uni kunning mashg‘ulotlari bo‘yicha tartib bilan olib boradi. Rejani hozirdanoq tuzib qo‘yish mumkin."))
                         .font(.golos(14)).foregroundStyle(Ink.ink).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, 18).padding(.vertical, 16)
@@ -152,7 +152,7 @@ struct TodayScreen: View {
         }
         if store.access?.free == true && done == 0 && !running {
             return (L("Занятия по плану ещё не начались", "Reja bo‘yicha mashg‘ulotlar hali boshlanmagan"),
-                    L("Сейчас у Мишки демо: бесплатные комнаты. Занятия по плану начнутся вместе с подпиской.", "Hozir Ayiqchada demo: bepul xonalar. Reja bo‘yicha mashg‘ulotlar obuna bilan boshlanadi."), false)
+                    L("Сейчас демо: ребёнок сам выбирает портал на поляне. Занятия по плану начнутся вместе с подпиской.", "Hozir demo: bola o‘tloqdagi portalni o‘zi tanlaydi. Reja bo‘yicha mashg‘ulotlar obuna bilan boshlanadi."), false)
         }
         if total == 0 {
             if today?.studyDay == true { return (L("На сегодня занятий нет", "Bugunga mashg‘ulot yo‘q"), learn, false) }
