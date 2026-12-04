@@ -542,7 +542,7 @@ struct NumberLine: View {
 
 // MARK: Настроение
 
-/// Настроение ребёнка: наш Мишка выглядывает из-за холма и сам показывает его.
+/// Настроение ребёнка: рисованный мишка выглядывает из-за холма и сам показывает его.
 /// Радуется — прыгает под конфетти, устал — клюёт носом под луной, грустит — стоит под дождиком.
 struct MoodCard: View {
     @EnvironmentObject var store: Store
@@ -556,7 +556,7 @@ struct MoodCard: View {
         let _ = store.lang
         VStack(alignment: .leading, spacing: 0) {
             MoodScene(kind: current?.kind, hopY: hopY)
-                .frame(height: 176)
+                .frame(height: 190)
                 .contentShape(Rectangle())
                 .onTapGesture { hop() }
                 .accessibilityElement()
@@ -657,7 +657,7 @@ struct MoodScene: View {
             clouds(t, w, h).opacity(kind == .happy || kind == .calm ? 1 : 0)
             rain(t, w, h).opacity(kind == .sad ? 1 : 0)
             bear(t, w, h)
-            Ellipse().fill(ground).frame(width: w * 1.5, height: 110).position(x: w / 2, y: h + 21)
+            Ellipse().fill(ground).frame(width: w * 1.5, height: 80).position(x: w / 2, y: h + 20)
             floaters(t, w, h)
         }
         .frame(width: w, height: h)
@@ -670,18 +670,18 @@ struct MoodScene: View {
         case .delighted: return (CGFloat(-abs(sin(t * 5.5)) * 16), sin(t * 5.5) * 5, 1)
         case .happy: return (CGFloat(sin(t * 4.4) * -3), sin(t * 2.2) * 6, 1)
         case .calm: return (0, sin(t * 0.9) * 1.5, CGFloat(1 + sin(t * 1.6) * 0.015))
-        case .tired: return (14, 9 + sin(t * 0.8) * 3, CGFloat(1 + sin(t) * 0.02))
-        case .sad: return (CGFloat(20 + sin(t * 0.9) * 2), -5 + sin(t * 0.7) * 1.5, 1)
-        case nil: return (CGFloat(26 + sin(t * 1.3) * 8), sin(t) * 5, 1)
+        case .tired: return (8, 8 + sin(t * 0.8) * 3, CGFloat(1 + sin(t) * 0.02))
+        case .sad: return (CGFloat(10 + sin(t * 0.9) * 2), -4 + sin(t * 0.7) * 1.5, 1)
+        case nil: return (CGFloat(62 + sin(t * 1.3) * 8), sin(t) * 4, 1)
         }
     }
 
     private func bear(_ t: Double, _ w: CGFloat, _ h: CGFloat) -> some View {
         let m = motion(t)
-        return Picture(name: "bear_head").scaledToFit().frame(width: 130, height: 169)
+        return Bear2D(kind: kind, t: t)
             .scaleEffect(m.scale, anchor: .bottom)
             .rotationEffect(.degrees(m.rot), anchor: .bottom)
-            .position(x: w / 2, y: h - 70.5 + m.dy + hopY)
+            .position(x: w / 2, y: h - 91 + m.dy + hopY)
     }
 
     private func sun(_ t: Double) -> some View {
@@ -732,7 +732,7 @@ struct MoodScene: View {
                     .opacity(1 - p)
                     .position(x: w / 2 + CGFloat(i - 4) * 14, y: h * 0.24 + CGFloat(p) * h * 0.5)
             }
-            Cloud(color: Color(hex: 0x6F8296)).scaleEffect(1.5).position(x: w / 2, y: h * 0.14)
+            Cloud(color: Color(hex: 0x6F8296)).scaleEffect(1.3).position(x: w / 2, y: h * 0.1)
         }
     }
 
@@ -793,6 +793,191 @@ struct MoodScene: View {
     }
 
     private func frac(_ x: Double) -> Double { x - x.rounded(.down) }
+}
+
+/// Рисованный 2D-мишка. Нарисован фигурами, поэтому лицо живое: моргает, улыбается, зевает, плачет.
+struct Bear2D: View {
+    let kind: MoodKind?
+    let t: Double
+
+    private let fur = Color(hex: 0xF0B44C)
+    private let light = Color(hex: 0xFBE2B0)
+    private let dark = Color(hex: 0x3B2A1A)
+    private let scarf = Color(hex: 0x7FAEDB)
+    private let scarfDeep = Color(hex: 0x5E93C8)
+    private let pink = Color(hex: 0xF28B82)
+
+    private func frac(_ x: Double) -> Double { x - x.rounded(.down) }
+    private var blink: CGFloat { frac(t / 3.4) < 0.045 ? 0.12 : 1 }
+    private var yawn: CGFloat {
+        let y = frac(t / 5)
+        return y < 0.3 ? CGFloat(sin(y / 0.3 * Double.pi)) * 0.9 : 0
+    }
+    private var eyeOpen: CGFloat {
+        switch kind {
+        case .tired: return 0.32
+        case .sad: return 0.85
+        default: return blink
+        }
+    }
+    private var smile: CGFloat {
+        switch kind {
+        case .delighted: return 1
+        case .happy: return 0.9
+        case .calm: return 0.55
+        case .tired: return 0.05
+        case .sad: return -0.8
+        case nil: return 0.15
+        }
+    }
+    private var mouthOpen: CGFloat {
+        switch kind {
+        case .delighted: return CGFloat(0.85 + sin(t * 5.5) * 0.1)
+        case .happy: return 0.3
+        case .tired: return yawn
+        default: return 0
+        }
+    }
+    private var cheeks: Double {
+        switch kind {
+        case .delighted: return 0.75
+        case .happy: return 0.6
+        case .calm: return 0.3
+        default: return 0
+        }
+    }
+    private var look: CGFloat { kind == nil ? CGFloat(sin(t * 1.2)) * 3 : 0 }
+    private var earWiggle: Double {
+        if kind == .delighted { return sin(t * 11) * 6 }
+        if kind == .happy { return sin(t * 4.4) * 3 }
+        return 0
+    }
+
+    var body: some View {
+        ZStack {
+            Ellipse().fill(fur).frame(width: 118, height: 100).position(x: 75, y: 192)
+            paw(12, CGFloat(sin(t * 11)) * 6)
+            paw(138, CGFloat(-sin(t * 11)) * 6)
+            ear(30, 1)
+            ear(120, -1)
+            Ellipse().fill(fur).frame(width: 128, height: 116).position(x: 75, y: 82)
+            face
+            RoundedRectangle(cornerRadius: 6).fill(scarfDeep).frame(width: 20, height: 32).position(x: 104, y: 160)
+            RoundedRectangle(cornerRadius: 10).fill(scarf).frame(width: 94, height: 20).position(x: 75, y: 146)
+        }
+        .frame(width: 150, height: 170)
+    }
+
+    private func ear(_ x: CGFloat, _ dir: Double) -> some View {
+        ZStack {
+            Circle().fill(fur).frame(width: 44, height: 44)
+            Circle().fill(light).frame(width: 22, height: 22)
+        }
+        .position(x: x, y: 34)
+        .rotationEffect(.degrees(earWiggle * dir))
+    }
+
+    /// Лапы вверх — только когда в восторге.
+    private func paw(_ x: CGFloat, _ wave: CGFloat) -> some View {
+        ZStack {
+            Circle().fill(fur).frame(width: 30, height: 30)
+            Circle().fill(light).frame(width: 14, height: 14)
+        }
+        .position(x: x, y: 96 + wave)
+        .opacity(kind == .delighted ? 1 : 0)
+    }
+
+    private var face: some View {
+        ZStack {
+            Circle().fill(pink).frame(width: 18, height: 18).position(x: 33, y: 96).opacity(cheeks)
+            Circle().fill(pink).frame(width: 18, height: 18).position(x: 117, y: 96).opacity(cheeks)
+            Ellipse().fill(light).frame(width: 62, height: 46).position(x: 75, y: 101)
+            eye(50)
+            eye(100)
+            brow(50, -1)
+            brow(100, 1)
+            Ellipse().fill(dark).frame(width: 20, height: 13).position(x: 75, y: 89)
+            mouth.position(x: 75, y: 108)
+            tear
+        }
+    }
+
+    @ViewBuilder
+    private func eye(_ x: CGFloat) -> some View {
+        if kind == .delighted {
+            HappyEye().stroke(dark, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+                .frame(width: 16, height: 8).position(x: x, y: 72)
+        } else {
+            ZStack {
+                Ellipse().fill(dark).frame(width: 13, height: 17)
+                Circle().fill(Color.white).frame(width: 4.5, height: 4.5).offset(x: -2, y: -4)
+            }
+            .scaleEffect(x: 1, y: eyeOpen)
+            .offset(x: look, y: kind == .sad ? 2 : 0)
+            .position(x: x, y: 72)
+        }
+    }
+
+    /// Брови видны, когда грустит (домиком) или когда ещё не знаем (подняты).
+    private func brow(_ x: CGFloat, _ dir: Double) -> some View {
+        Capsule().fill(dark).frame(width: 15, height: 3.5)
+            .rotationEffect(.degrees(kind == .sad ? 18 * dir : 0))
+            .position(x: x, y: kind == nil ? 54 : 58)
+            .opacity(kind == .sad || kind == nil ? 1 : 0)
+    }
+
+    @ViewBuilder
+    private var mouth: some View {
+        let shape = Mouth(smile: smile, open: mouthOpen)
+        if mouthOpen > 0.02 {
+            ZStack {
+                shape.fill(dark)
+                Ellipse().fill(pink).frame(width: 14, height: 9).offset(y: 9)
+            }
+            .frame(width: 26, height: 16)
+            .clipShape(shape)
+        } else {
+            shape.stroke(dark, style: StrokeStyle(lineWidth: 3, lineCap: .round)).frame(width: 24, height: 14)
+        }
+    }
+
+    private var tear: some View {
+        let p = frac(t * 0.55)
+        return Capsule().fill(Color(hex: 0x6FB1F0)).frame(width: 5, height: 8)
+            .position(x: 44, y: 84 + CGFloat(p) * 26)
+            .opacity(kind == .sad ? 1 - p : 0)
+    }
+}
+
+/// Рот: от грустной дуги до широкой улыбки; может открываться.
+struct Mouth: Shape {
+    var smile: CGFloat
+    var open: CGFloat
+
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        let y = r.midY - smile * r.height * 0.15
+        let left = CGPoint(x: r.minX, y: y)
+        let right = CGPoint(x: r.maxX, y: y)
+        let bend = y + smile * r.height * 0.55
+        p.move(to: left)
+        p.addQuadCurve(to: right, control: CGPoint(x: r.midX, y: bend))
+        if open > 0.02 {
+            p.addQuadCurve(to: left, control: CGPoint(x: r.midX, y: bend + open * r.height * 0.9))
+            p.closeSubpath()
+        }
+        return p
+    }
+}
+
+/// Глаз-дужка: зажмурился от радости.
+struct HappyEye: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX, y: r.maxY))
+        p.addQuadCurve(to: CGPoint(x: r.maxX, y: r.maxY), control: CGPoint(x: r.midX, y: r.minY - r.height * 0.6))
+        return p
+    }
 }
 
 struct Cloud: View {
