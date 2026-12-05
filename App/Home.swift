@@ -325,7 +325,7 @@ struct PlanScreen: View {
             }
 
             SectionTitle(text: L("Длительность занятия", "Mashg‘ulot davomiyligi")).padding(.top, -6)
-            Chips(items: [15, 30, 45].map { ($0, L("\($0) мин", "\($0) daq")) }, selected: store.settings.sessionMinutes) { m in
+            Chips(items: [15, 20, 30, 45].map { ($0, L("\($0) мин", "\($0) daq")) }, selected: store.settings.sessionMinutes) { m in
                 change { $0.sessionMinutes = m }
             }
 
