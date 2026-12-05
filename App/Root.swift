@@ -24,24 +24,24 @@ struct RootView: View {
 }
 
 enum AppTab: String, CaseIterable {
-    case today, plan, progress, chat, news
+    case today, plan, packs, progress, chat
 
     var title: String {
         switch self {
         case .today: L("Сегодня", "Bugun")
         case .plan: L("План", "Reja")
+        case .packs: L("Пакеты", "Paketlar")
         case .progress: L("Прогресс", "Natijalar")
         case .chat: L("Поддержка", "Yordam")
-        case .news: L("Новости", "Yangiliklar")
         }
     }
     var icon: String {
         switch self {
         case .today: "sun.max"
         case .plan: "calendar"
+        case .packs: "square.stack.3d.up"
         case .progress: "chart.bar"
         case .chat: "bubble.left.and.bubble.right"
-        case .news: "bell"
         }
     }
 }
@@ -57,8 +57,8 @@ struct MainTabs: View {
                 case .today: TodayScreen()
                 case .plan: PlanScreen()
                 case .progress: ProgressScreen()
+                case .packs: PacksCatalog()
                 case .chat: ChatScreen()
-                case .news: NewsScreen()
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) { TabBar(tab: $tab) }
@@ -69,7 +69,6 @@ struct MainTabs: View {
 struct TabBar: View {
     @EnvironmentObject var store: Store
     @Binding var tab: AppTab
-    var unreadNews = 2
     var body: some View {
         let _ = store.lang
         VStack(spacing: 0) {
@@ -83,14 +82,6 @@ struct TabBar: View {
                                 .font(.system(size: 21, weight: on ? .semibold : .regular))
                                 .foregroundStyle(on ? Ink.ink : Ink.muted)
                                 .frame(height: 26)
-                                .overlay(alignment: .topTrailing) {
-                                    if t == .news && !on && unreadNews > 0 {
-                                        Text("\(unreadNews)").font(.golos(10, .bold)).foregroundStyle(Ink.ink)
-                                            .frame(minWidth: 16, minHeight: 16)
-                                            .background(Circle().fill(Ink.honey))
-                                            .offset(x: 10, y: -4)
-                                    }
-                                }
                             Text(t.title).font(.golos(11, on ? .bold : .medium))
                                 .foregroundStyle(on ? Ink.ink : Ink.muted)
                         }
@@ -98,7 +89,7 @@ struct TabBar: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(t == .news && unreadNews > 0 ? L("\(t.title), новых: \(unreadNews)", "\(t.title), yangi: \(unreadNews)") : t.title)
+                    .accessibilityLabel(t.title)
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }

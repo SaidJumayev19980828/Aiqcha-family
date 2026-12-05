@@ -45,9 +45,11 @@ enum Shots {
             case "plan": MainTabs(tab: .plan)
             case "progress": MainTabs(tab: .progress)
             case "chat": MainTabs(tab: .chat)
-            case "news": MainTabs(tab: .news)
+            case "news": NavigationStack { NewsScreen(pushed: true) }
             case "week": NavigationStack { WeekScreen() }
-            case "packs": NavigationStack { PacksScreen() }
+            case "packs": MainTabs(tab: .packs)
+            case "packdetail": NavigationStack { PackDetail(slug: "numbers") }
+            case "packsoon": NavigationStack { PackDetail(slug: "colors") }
             case "settings": NavigationStack { SettingsScreen() }
             default: MainTabs(tab: .today)
             }

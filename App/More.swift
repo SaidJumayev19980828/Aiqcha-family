@@ -122,6 +122,8 @@ struct NewsItem: Identifiable {
 
 struct NewsScreen: View {
     @EnvironmentObject var store: Store
+    /// Открыт с колокольчика в заголовке: со ссылкой «Назад».
+    var pushed = false
     /// Пока новости лежат в приложении; потом будут приходить с сервера (админ-панель).
     var items: [NewsItem] {
         [
@@ -137,8 +139,8 @@ struct NewsScreen: View {
 
     var body: some View {
         let _ = store.lang
-        Screen {
-            Header(title: L("Новости", "Yangiliklar"))
+        Screen(back: pushed) {
+            Header(title: L("Новости", "Yangiliklar"), gear: !pushed)
             if let top = items.first {
                 VStack(alignment: .leading, spacing: 0) {
                     if let pic = top.picture {
@@ -173,6 +175,7 @@ struct NewsScreen: View {
             }
             .padding(.top, 18)
         }
+        .onAppear { store.unreadNews = 0 }
     }
 
     @ViewBuilder

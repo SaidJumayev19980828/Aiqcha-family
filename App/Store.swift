@@ -88,6 +88,38 @@ final class Store: ObservableObject {
     @Published var packs: [PackSummary] = []
     /// Плана на сервере ещё нет или в нём не выбран пакет: Мишке нечего вести, на «Сегодня» — «Выберите пакет».
     @Published var planMissing = false
+    /// Новостей, которые родитель ещё не открывал (значок на колокольчике). Пока новости лежат в приложении.
+    @Published var unreadNews = 2
+
+    /// Пакеты в каталоге: по порядку, который задал сервер.
+    var catalog: [PackSummary] {
+        packs.enumerated().sorted { ($0.element.sortOrder ?? Int.max, $0.offset) < ($1.element.sortOrder ?? Int.max, $1.offset) }.map(\.element)
+    }
+    /// Пакет, по которому Мишка занимается сейчас; nil — плана ещё нет.
+    var currentPackSlug: String? { planMissing || settings.packSlug.isEmpty ? nil : settings.packSlug }
+
+    /// «Заниматься по этому пакету». Плана ещё не было — сохраняем его сразу с настройками по умолчанию
+    /// (поменять их можно потом в «Плане»). true — сохранилось (или это пример).
+    func choosePack(_ slug: String) async -> Bool {
+        if planMissing {
+            var fresh = Store.defaultSettings
+            fresh.packSlug = slug
+            settings = fresh
+        } else {
+            settings.packSlug = slug
+            if settings.nextPackSlug == slug { settings.nextPackSlug = nil }
+        }
+        message = nil
+        await saveSettings()
+        return message == nil
+    }
+
+    /// «Поставить следующим» / убрать: пакет, который Мишка начнёт, когда закончится текущий.
+    func setNextPack(_ slug: String?) async {
+        settings.nextPackSlug = slug
+        message = nil
+        await saveSettings()
+    }
     /// Каждое изменение родителя (не ответ сервера) отмечается: свежая загрузка тогда не затрёт его старым планом.
     /// План по умолчанию: 30 минут в день, 2 занятия, с понедельника по субботу.
     static let defaultSettings = PlanSettings(packSlug: "numbers", nextPackSlug: nil, dailyMinutes: 30, sessionsPerDay: 2, days: [1, 2, 3, 4, 5, 6], startTimes: nil)
@@ -774,10 +806,17 @@ enum Demo {
             ]
         }
         s.packs = [
-            PackSummary(slug: "numbers", titleRu: "Цифры", titleUz: "Raqamlar", unitCount: 10, comingSoon: false),
-            PackSummary(slug: "colors", titleRu: "Цвета", titleUz: "Ranglar", unitCount: 0, comingSoon: true),
-            PackSummary(slug: "letters", titleRu: "Буквы", titleUz: "Harflar", unitCount: 0, comingSoon: true),
-            PackSummary(slug: "habits", titleRu: "Полезные привычки", titleUz: "Foydali odatlar", unitCount: 0, comingSoon: true),
+            PackSummary(slug: "numbers", titleRu: "Цифры", titleUz: "Raqamlar", unitCount: 10, comingSoon: false,
+                        descriptionRu: "Считаем от одного до десяти: с прыжками, яблоками, рыбками и сказками. Мишка не спешит — новая цифра приходит, когда прошлая уже своя.",
+                        descriptionUz: "Birdan o‘ngacha sanaymiz: sakrab, olmalar, baliqchalar va ertaklar bilan. Ayiqcha shoshilmaydi — oldingi raqam o‘zlashtirilgach, yangisi keladi.",
+                        ageMin: 2, ageMax: 5, color: "#F0B44C",
+                        units: (1...10).map { PackUnit(position: $0, titleRu: "Цифра \($0)", titleUz: "\($0) raqami") }, sortOrder: 1),
+            PackSummary(slug: "colors", titleRu: "Цвета", titleUz: "Ranglar", unitCount: 8, comingSoon: true,
+                        descriptionRu: "Красный, жёлтый, синий и другие: ищем цвета вокруг и смешиваем краски вместе с Мишкой.",
+                        descriptionUz: "Qizil, sariq, ko‘k va boshqalar: atrofdan ranglarni qidiramiz va Ayiqcha bilan bo‘yoqlarni aralashtiramiz.",
+                        ageMin: 2, ageMax: 4, color: "#7FAEDB", isNew: true, sortOrder: 2),
+            PackSummary(slug: "letters", titleRu: "Буквы", titleUz: "Harflar", unitCount: 0, comingSoon: true, ageMin: 3, ageMax: 6, color: "#62BE6B", sortOrder: 3),
+            PackSummary(slug: "habits", titleRu: "Полезные привычки", titleUz: "Foydali odatlar", unitCount: 0, comingSoon: true, ageMin: 2, ageMax: 6, color: "#D9503F", sortOrder: 4),
         ]
         let unit = UnitRef(position: 3, titleRu: "Цифра 3", titleUz: "3 raqami")
         func block(_ id: String, _ pos: Int, _ kind: String, _ ru: String, _ uz: String) -> BlockView {

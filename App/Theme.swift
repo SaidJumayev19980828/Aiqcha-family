@@ -106,8 +106,38 @@ struct Header: View {
         HStack(alignment: .center) {
             Text(title).font(.golos(32, .heavy)).foregroundStyle(Ink.ink)
             Spacer()
-            if gear { GearLink() }
+            if gear { HeaderIcons() }
         }
+    }
+}
+
+/// Справа в заголовке: новости (колокольчик со счётчиком непрочитанного) и настройки.
+struct HeaderIcons: View {
+    var body: some View {
+        HStack(spacing: 0) {
+            NewsLink()
+            GearLink()
+        }
+    }
+}
+
+struct NewsLink: View {
+    @EnvironmentObject var store: Store
+    var body: some View {
+        let _ = store.lang
+        NavigationLink { NewsScreen(pushed: true) } label: {
+            Image(systemName: "bell").font(.system(size: 20, weight: .regular)).foregroundStyle(Ink.ink)
+                .frame(width: 44, height: 44)
+                .overlay(alignment: .topTrailing) {
+                    if store.unreadNews > 0 {
+                        Text("\(store.unreadNews)").font(.golos(10, .bold)).foregroundStyle(Ink.ink)
+                            .frame(minWidth: 16, minHeight: 16)
+                            .background(Circle().fill(Ink.honey))
+                            .offset(x: -4, y: 6)
+                    }
+                }
+        }
+        .accessibilityLabel(store.unreadNews > 0 ? L("Новости, новых: \(store.unreadNews)", "Yangiliklar, yangi: \(store.unreadNews)") : L("Новости", "Yangiliklar"))
     }
 }
 

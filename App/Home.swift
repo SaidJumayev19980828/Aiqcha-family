@@ -170,7 +170,7 @@ struct TodayScreen: View {
             HStack {
                 Text(dateLine).font(.golos(15)).foregroundStyle(Ink.muted)
                 Spacer()
-                GearLink().padding(.trailing, -8)
+                HeaderIcons().padding(.trailing, -8)
             }
             ExampleNote()
             Text(store.nickname.isEmpty ? L("Сегодня", "Bugun") : L("\(store.nickname) сегодня", "\(store.nickname) bugun"))
@@ -320,7 +320,7 @@ struct PlanScreen: View {
             .buttonStyle(.plain)
             .padding(.top, 10)
 
-            NavigationLink { PacksScreen() } label: {
+            NavigationLink { PacksCatalog(pushed: true) } label: {
                 Text(L("Сменить пакет", "Paketni almashtirish")).font(.golos(15, .semibold)).foregroundStyle(Ink.blue).frame(minHeight: 40)
             }
 
@@ -513,7 +513,7 @@ struct PlanSetupCard: View {
             Text(L("План соберётся сам: \(d.dailyMinutes) минут в день, \(d.sessionsPerDay) занятия, с понедельника по субботу. Поменять можно потом в «Плане».",
                    "Reja o‘zi tuziladi: kuniga \(d.dailyMinutes) daqiqa, \(d.sessionsPerDay) ta mashg‘ulot, dushanbadan shanbagacha. Keyin «Reja»da o‘zgartirish mumkin."))
                 .font(.golos(14)).foregroundStyle(Ink.ink).lineSpacing(2).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
-            NavigationLink { PacksScreen(setup: true) } label: {
+            NavigationLink { PacksCatalog(pushed: true) } label: {
                 Text(L("Выбрать пакет", "Paketni tanlash")).font(.golos(16, .semibold)).foregroundStyle(Ink.paper)
                     .frame(maxWidth: .infinity, minHeight: 54).background(Capsule().fill(Ink.ink))
             }
@@ -586,81 +586,7 @@ struct StartNowBlock: View {
     }
 }
 
-// MARK: Пакеты
-
-struct PacksScreen: View {
-    @EnvironmentObject var store: Store
-    @Environment(\.dismiss) private var dismiss
-    /// Открыт с «Сегодня», когда плана ещё нет: выбор пакета сразу сохраняет план, и экран закрывается.
-    var setup = false
-    @State private var saving = false
-    var body: some View {
-        Screen(back: true) {
-            Text(L("Пакеты", "Paketlar")).font(.golos(32, .heavy)).foregroundStyle(Ink.ink)
-            Text(L("Мишка учит один пакет за раз.", "Ayiqcha bir vaqtda bitta paketni o‘rgatadi.")).font(.golos(16)).foregroundStyle(Ink.muted).padding(.top, 6)
-            SectionTitle(text: L("Учим сейчас", "Hozir o‘rganyapmiz"))
-            ForEach(store.packs.filter { !$0.comingSoon }) { p in
-                let on = p.slug == store.settings.packSlug
-                Button { if !on && !saving { pick(p.slug) } } label: {
-                    packRow(p, sub: on && !store.planUnits.isEmpty ? L("Знает \(store.knownCount) из \(store.planUnits.count)", "\(store.planUnits.count) tadan \(store.knownCount) tasini biladi") : L("Тем: \(p.unitCount)", "Mavzular: \(p.unitCount)")) {
-                        Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 22)).foregroundStyle(on ? Ink.ink : Ink.line)
-                    }
-                }
-                .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
-            }
-            SectionTitle(text: L("Скоро", "Tez orada"))
-            ForEach(store.packs.filter { $0.comingSoon }) { p in
-                let next = store.settings.nextPackSlug == p.slug
-                Button {
-                    store.settings.nextPackSlug = next ? nil : p.slug
-                    Task { await store.saveSettings() }
-                } label: {
-                    packRow(p, sub: next ? L("Следующий", "Keyingisi") : L("Готовится", "Tayyorlanmoqda")) {
-                        Image(systemName: next ? "bookmark.fill" : "bookmark").font(.system(size: 18)).foregroundStyle(next ? Ink.honeyDeep : Ink.line)
-                    }
-                }
-                .buttonStyle(.plain).accessibilityAddTraits(next ? .isSelected : [])
-            }
-            Text(L("Отметьте, что учить дальше. Мишка начнёт, когда текущий пакет закончится.", "Keyin nimani o‘rganishni belgilang. Joriy paket tugagach, Ayiqcha boshlaydi."))
-                .font(.golos(13)).foregroundStyle(Ink.muted).padding(.top, 12)
-            if setup, let message = store.message {
-                Text(message).font(.golos(14, .medium)).foregroundStyle(Ink.red).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
-            }
-        }
-    }
-
-    /// Плана ещё не было — сохраняем его сразу с настройками по умолчанию; поменять их можно потом в «Плане».
-    private func pick(_ slug: String) {
-        if store.planMissing {
-            var fresh = Store.defaultSettings
-            fresh.packSlug = slug
-            store.settings = fresh
-        } else {
-            store.settings.packSlug = slug
-        }
-        saving = true
-        Task {
-            await store.saveSettings()
-            saving = false
-            if setup && !store.planMissing { dismiss() }
-        }
-    }
-
-    func packRow<T: View>(_ p: PackSummary, sub: String, @ViewBuilder trailing: () -> T) -> some View {
-        HStack(spacing: 14) {
-            PackGlyph(slug: p.slug)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(store.title(p.titleRu, p.titleUz)).font(.golos(17, .bold)).foregroundStyle(Ink.ink)
-                Text(sub).font(.golos(13)).foregroundStyle(Ink.muted)
-            }
-            Spacer(minLength: 8)
-            trailing()
-        }
-        .frame(minHeight: 72)
-        .overlay(alignment: .bottom) { Hairline() }
-        .contentShape(Rectangle())
-    }
-}
+// MARK: Пакеты (значок; каталог — в Packs.swift)
 
 struct PackGlyph: View {
     @EnvironmentObject var store: Store

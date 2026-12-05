@@ -8,7 +8,24 @@ struct FamilyCreated: Codable { let familyId: String; let childId: String; let b
 struct PackSummary: Codable, Identifiable {
     let slug: String, titleRu: String, titleUz: String
     let unitCount: Int, comingSoon: Bool
+    // Каталог пакетов. Сервер старой версии этого не присылает — всё необязательно.
+    var descriptionRu: String? = nil, descriptionUz: String? = nil
+    var ageMin: Int? = nil, ageMax: Int? = nil
+    /// Обложка: путь на сервере («/media/…») или полный адрес.
+    var cover: String? = nil
+    /// Цвет карточки, «#RRGGBB».
+    var color: String? = nil
+    var units: [PackUnit]? = nil
+    var isNew: Bool? = nil
+    var sortOrder: Int? = nil
     var id: String { slug }
+}
+
+/// Тема пакета, по порядку.
+struct PackUnit: Codable, Identifiable {
+    let position: Int
+    let titleRu: String, titleUz: String
+    var id: Int { position }
 }
 
 struct PlanSettings: Codable {
