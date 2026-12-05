@@ -257,6 +257,7 @@ struct SettingsScreen: View {
                 }
                 .padding(.vertical, 12)
                 .overlay(alignment: .bottom) { Hairline() }
+                StartNowBlock().padding(.vertical, 12)
                 row(L("Время сна", "Uyqu vaqti")) {
                     Menu {
                         ForEach(sleepTimes, id: \.self) { t in Button(L("с \(t)", "\(t) dan")) { store.setSleep(t) } }

@@ -20,6 +20,19 @@ struct PlanSettings: Codable {
     var startTimes: [String]?
 }
 
+extension PlanSettings {
+    /// Пакет может не прийти (план без пакета): тогда пустая строка — «пакет ещё не выбран».
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        packSlug = try c.decodeIfPresent(String.self, forKey: .packSlug) ?? ""
+        nextPackSlug = try c.decodeIfPresent(String.self, forKey: .nextPackSlug)
+        dailyMinutes = try c.decode(Int.self, forKey: .dailyMinutes)
+        sessionsPerDay = try c.decode(Int.self, forKey: .sessionsPerDay)
+        days = try c.decode([Int].self, forKey: .days)
+        startTimes = try c.decodeIfPresent([String].self, forKey: .startTimes)
+    }
+}
+
 struct UnitRef: Codable { let position: Int; let titleRu: String; let titleUz: String }
 
 struct BlockView: Codable, Identifiable {
@@ -240,6 +253,11 @@ struct API {
     /// «Закончить занятие»: Мишка прощается с ребёнком.
     func endSession(bear: String) async throws {
         _ = try await request("POST", "/bears/\(bear)/control/end-session")
+    }
+
+    /// «Начать уроки сейчас»: Мишка сразу начинает следующее занятие дня.
+    func startNow(bear: String) async throws {
+        _ = try await request("POST", "/bears/\(bear)/control/start-now")
     }
 
     /// Демо или занятия по плану.

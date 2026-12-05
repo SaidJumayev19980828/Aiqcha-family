@@ -86,8 +86,12 @@ final class Store: ObservableObject {
     var colorScheme: ColorScheme? { appearance == "dark" ? .dark : appearance == "light" ? .light : nil }
 
     @Published var packs: [PackSummary] = []
+    /// Плана на сервере ещё нет или в нём не выбран пакет: Мишке нечего вести, на «Сегодня» — «Выберите пакет».
+    @Published var planMissing = false
     /// Каждое изменение родителя (не ответ сервера) отмечается: свежая загрузка тогда не затрёт его старым планом.
-    @Published var settings = PlanSettings(packSlug: "numbers", nextPackSlug: nil, dailyMinutes: 30, sessionsPerDay: 2, days: [1, 2, 3, 4, 5, 6], startTimes: nil) {
+    /// План по умолчанию: 30 минут в день, 2 занятия, с понедельника по субботу.
+    static let defaultSettings = PlanSettings(packSlug: "numbers", nextPackSlug: nil, dailyMinutes: 30, sessionsPerDay: 2, days: [1, 2, 3, 4, 5, 6], startTimes: nil)
+    @Published var settings = Store.defaultSettings {
         didSet { if !settingsFromServer { planEdits += 1 } }
     }
     private var settingsFromServer = false
@@ -219,16 +223,26 @@ final class Store: ObservableObject {
         let edits = planEdits
         do {
             let freshPacks = try await api.packs()
-            let freshSettings: PlanSettings
+            // Плана нет (404) или в нём нет пакета: сами его не создаём — родитель выбирает пакет на «Сегодня».
+            var freshSettings: PlanSettings
             do { freshSettings = try await api.settings(bear: bearId) }
-            catch APIError.notFound { freshSettings = try await api.save(settings, bear: bearId) }
-            let freshWeek = try await api.week(bear: bearId)
-            let freshReport = try await api.report(bear: bearId)
-            let freshTomorrow = await tomorrowDay(in: freshWeek)
+            catch APIError.notFound { freshSettings = Store.defaultSettings; freshSettings.packSlug = "" }
+            let missing = freshSettings.packSlug.isEmpty
+            let freshWeek: WeekView?, freshReport: PlanReport?
+            if missing {
+                freshWeek = try? await api.week(bear: bearId)
+                freshReport = try? await api.report(bear: bearId)
+            } else {
+                freshWeek = try await api.week(bear: bearId)
+                freshReport = try await api.report(bear: bearId)
+            }
+            var freshTomorrow: WeekView.Day? = nil
+            if let freshWeek { freshTomorrow = await tomorrowDay(in: freshWeek) }
             packs = freshPacks
             // Пока шла загрузка, родитель поменял план: его изменение важнее, свежий план придёт вместе с ним.
             if edits == planEdits && planBusy == 0 {
                 takeSettings(freshSettings)
+                planMissing = missing
                 week = freshWeek; report = freshReport; nextDay = freshTomorrow
             }
             demo = false
@@ -265,9 +279,13 @@ final class Store: ObservableObject {
 
     func saveSettings() async {
         if demo { return }
+        // Пакет ещё не выбран: план сохраним целиком, когда родитель его выберет.
+        if settings.packSlug.isEmpty { return }
         planBusy += 1; defer { planBusy -= 1 }
         do {
             takeSettings(try await api.save(settings, bear: bearId))
+            planMissing = false
+            message = nil
             week = try await api.week(bear: bearId)
             report = try await api.report(bear: bearId)
             await loadTomorrow()
@@ -297,7 +315,7 @@ final class Store: ObservableObject {
         bearId = ""; familyId = ""; childId = ""; langPending = false; langMessage = nil; week = nil; report = nil; nextDay = nil; demo = false; onboarded = false; deviceName = ""; deviceOnline = false
         volumeTask?.cancel(); volumeMoving = false
         confirmed = nil; controlLocal = false; controlMessage = nil; paused = false; access = nil
-        lastLoaded = nil; exampleChosen = false
+        lastLoaded = nil; exampleChosen = false; planMissing = false
     }
 
     // MARK: Вход
@@ -670,6 +688,21 @@ final class Store: ObservableObject {
         return L("Сервер не принял изменение.", "Server o‘zgarishni qabul qilmadi.")
     }
 
+    enum StartResult { case example, started, oldServer, failed }
+
+    /// «Начать уроки сейчас»: Мишка сразу начинает следующее занятие дня. Отправляем один раз, без повторов.
+    func startNow() async -> StartResult {
+        guard registered, !demo else { return .example }
+        do {
+            try await api.startNow(bear: bearId)
+            return .started
+        } catch let e as APIError where e.oldServer {
+            return .oldServer
+        } catch {
+            return .failed
+        }
+    }
+
     enum EndResult { case example, sent, local, failed }
 
     /// «Закончить занятие». Отправляем сразу и один раз: запоздавшая команда оборвала бы уже другое занятие.
@@ -727,6 +760,7 @@ enum Demo {
     static let hello = ("Здравствуйте! Это поддержка AiQcha. Чем помочь?", "Assalomu alaykum! Bu AiQcha yordam xizmati. Qanday yordam bera olamiz?")
     static func fill(_ s: Store) {
         s.demo = true
+        s.planMissing = false
         // В примере нет ни завтрашнего дня из следующей недели, ни сведений о подписке: их знает только сервер.
         s.nextDay = nil
         s.access = nil

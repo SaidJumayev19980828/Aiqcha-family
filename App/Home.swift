@@ -176,6 +176,9 @@ struct TodayScreen: View {
             Text(store.nickname.isEmpty ? L("Сегодня", "Bugun") : L("\(store.nickname) сегодня", "\(store.nickname) bugun"))
                 .font(.golos(32, .heavy)).foregroundStyle(Ink.ink).padding(.top, 2)
 
+            if store.planMissing {
+                PlanSetupCard().padding(.top, 28)
+            } else {
             // Записка от Мишки
             ZStack(alignment: .bottomTrailing) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -199,6 +202,7 @@ struct TodayScreen: View {
             .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(Ink.sky))
             .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
             .padding(.top, 28)
+            }
 
             // Цифры дня
             HStack(spacing: 0) {
@@ -210,6 +214,8 @@ struct TodayScreen: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             .padding(.top, 22)
+
+            StartNowBlock().padding(.top, 22)
 
             // Завтра. Пока завтрашний день не известен, раздела нет: выходной не выдумываем.
             if let next = tomorrow {
@@ -489,10 +495,105 @@ struct SessionBlock: View {
     }
 }
 
+// MARK: С чего начать
+
+/// Плана ещё нет: Мишке нечего вести. Одна понятная карточка и одна кнопка.
+struct PlanSetupCard: View {
+    @EnvironmentObject var store: Store
+    var body: some View {
+        let _ = store.lang
+        let d = Store.defaultSettings
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 12) {
+                Text(L("Выберите пакет, чтобы Мишка начал занятия", "Ayiqcha mashg‘ulotlarni boshlashi uchun paketni tanlang"))
+                    .font(.golos(21, .bold)).foregroundStyle(Ink.ink).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Picture(name: "bear_head").scaledToFit().frame(width: 72).accessibilityHidden(true)
+            }
+            Text(L("План соберётся сам: \(d.dailyMinutes) минут в день, \(d.sessionsPerDay) занятия, с понедельника по субботу. Поменять можно потом в «Плане».",
+                   "Reja o‘zi tuziladi: kuniga \(d.dailyMinutes) daqiqa, \(d.sessionsPerDay) ta mashg‘ulot, dushanbadan shanbagacha. Keyin «Reja»da o‘zgartirish mumkin."))
+                .font(.golos(14)).foregroundStyle(Ink.ink).lineSpacing(2).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
+            NavigationLink { PacksScreen(setup: true) } label: {
+                Text(L("Выбрать пакет", "Paketni tanlash")).font(.golos(16, .semibold)).foregroundStyle(Ink.paper)
+                    .frame(maxWidth: .infinity, minHeight: 54).background(Capsule().fill(Ink.ink))
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 18)
+        }
+        .padding(20)
+        .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(Ink.honeySoft))
+    }
+}
+
+/// «Начать уроки сейчас» — на «Сегодня» и в настройках. Только когда план есть и Мишка привязан.
+/// Если на сегодня занятий больше нет, вместо кнопки — строка, почему.
+struct StartNowBlock: View {
+    @EnvironmentObject var store: Store
+    @State private var sending = false
+    @State private var result: (text: String, ok: Bool)?
+
+    private enum Mode { case start, done, dayOff }
+    private var mode: Mode? {
+        guard !store.planMissing, !store.deviceName.isEmpty, let w = store.week, let i = store.todayIndex else { return nil }
+        let day = w.days[i]
+        if day.sessions.isEmpty { return day.studyDay ? .done : .dayOff }
+        let left = day.sessions.contains { !["DONE", "MISSED", "SKIPPED"].contains($0.status) }
+        return left ? .start : .done
+    }
+
+    var body: some View {
+        let _ = store.lang
+        switch mode {
+        case .start:
+            VStack(alignment: .leading, spacing: 0) {
+                InkButton(title: sending ? L("Отправляем…", "Yuborilmoqda…") : L("Начать уроки сейчас", "Darslarni hozir boshlash"), enabled: !sending) { start() }
+                if let result {
+                    Text(result.text).font(.golos(14, .medium)).foregroundStyle(result.ok ? Ink.ink : Ink.red)
+                        .fixedSize(horizontal: false, vertical: true).padding(.top, 8)
+                }
+            }
+        case .done:
+            line(L("На сегодня занятия пройдены", "Bugungi mashg‘ulotlar o‘tildi"))
+        case .dayOff:
+            line(L("Сегодня выходной — можно изменить дни в «Плане»", "Bugun dam olish kuni — kunlarni «Reja»da o‘zgartirish mumkin"))
+        case nil:
+            EmptyView()
+        }
+    }
+
+    private func line(_ text: String) -> some View {
+        Text(text).font(.golos(15)).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func start() {
+        sending = true; result = nil
+        Task {
+            let answer = await store.startNow()
+            sending = false
+            switch answer {
+            case .started:
+                result = store.deviceOnline
+                    ? (L("Мишка начинает занятие", "Ayiqcha mashg‘ulotni boshlayapti"), true)
+                    : (L("Мишка не на связи: занятие начнётся, когда он появится", "Ayiqcha aloqada emas: mashg‘ulot u paydo bo‘lganda boshlanadi"), true)
+            case .oldServer:
+                result = (L("Обновите сервер: он пока не умеет начинать занятие по кнопке.", "Serverni yangilang: u hozircha tugma bilan mashg‘ulot boshlay olmaydi."), false)
+            case .failed:
+                result = (L("Не получилось: сервер не отвечает.", "Bo‘lmadi: server javob bermayapti."), false)
+            case .example:
+                result = (L("Это пример: Мишка не начнёт занятие.", "Bu namuna: Ayiqcha mashg‘ulotni boshlamaydi."), false)
+            }
+        }
+    }
+}
+
 // MARK: Пакеты
 
 struct PacksScreen: View {
     @EnvironmentObject var store: Store
+    @Environment(\.dismiss) private var dismiss
+    /// Открыт с «Сегодня», когда плана ещё нет: выбор пакета сразу сохраняет план, и экран закрывается.
+    var setup = false
+    @State private var saving = false
     var body: some View {
         Screen(back: true) {
             Text(L("Пакеты", "Paketlar")).font(.golos(32, .heavy)).foregroundStyle(Ink.ink)
@@ -500,7 +601,7 @@ struct PacksScreen: View {
             SectionTitle(text: L("Учим сейчас", "Hozir o‘rganyapmiz"))
             ForEach(store.packs.filter { !$0.comingSoon }) { p in
                 let on = p.slug == store.settings.packSlug
-                Button { if !on { store.settings.packSlug = p.slug; Task { await store.saveSettings() } } } label: {
+                Button { if !on && !saving { pick(p.slug) } } label: {
                     packRow(p, sub: on && !store.planUnits.isEmpty ? L("Знает \(store.knownCount) из \(store.planUnits.count)", "\(store.planUnits.count) tadan \(store.knownCount) tasini biladi") : L("Тем: \(p.unitCount)", "Mavzular: \(p.unitCount)")) {
                         Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 22)).foregroundStyle(on ? Ink.ink : Ink.line)
                     }
@@ -522,6 +623,26 @@ struct PacksScreen: View {
             }
             Text(L("Отметьте, что учить дальше. Мишка начнёт, когда текущий пакет закончится.", "Keyin nimani o‘rganishni belgilang. Joriy paket tugagach, Ayiqcha boshlaydi."))
                 .font(.golos(13)).foregroundStyle(Ink.muted).padding(.top, 12)
+            if setup, let message = store.message {
+                Text(message).font(.golos(14, .medium)).foregroundStyle(Ink.red).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
+            }
+        }
+    }
+
+    /// Плана ещё не было — сохраняем его сразу с настройками по умолчанию; поменять их можно потом в «Плане».
+    private func pick(_ slug: String) {
+        if store.planMissing {
+            var fresh = Store.defaultSettings
+            fresh.packSlug = slug
+            store.settings = fresh
+        } else {
+            store.settings.packSlug = slug
+        }
+        saving = true
+        Task {
+            await store.saveSettings()
+            saving = false
+            if setup && !store.planMissing { dismiss() }
         }
     }
 

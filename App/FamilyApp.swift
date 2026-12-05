@@ -17,7 +17,7 @@ struct FamilyApp: App {
 /// Для проверки в облачной сборке: запуск с «-screen имя» сразу открывает нужный экран с примером.
 /// Добавки к имени: -dark, -uz; -live — как будто ответил сервер (без подписи «пример», занятия по плану);
 /// -free — у Мишки демо, занятий по плану ещё не было; -away — Мишка привязан, но не на связи;
-/// -nobear — устройство ребёнка ещё не подключено. Экран входа: login — прежний, без сервера входа;
+/// -nobear — устройство ребёнка ещё не подключено; -noplan — плана на сервере ещё нет (выбрать пакет). Экран входа: login — прежний, без сервера входа;
 /// login-mail — сервер включил только почту; login-apple — почту и Apple; code — ввод кода из письма.
 @MainActor
 enum Shots {
@@ -31,9 +31,9 @@ enum Shots {
     static func view(_ name: String, store: Store) -> some View {
         let dark = name.contains("-dark"), uz = name.contains("-uz")
         let live = name.contains("-live"), free = name.contains("-free")
-        let away = name.contains("-away"), nobear = name.contains("-nobear")
+        let away = name.contains("-away"), nobear = name.contains("-nobear"), noplan = name.contains("-noplan")
         let mail = name.contains("-mail"), apple = name.contains("-apple")
-        let base = ["-dark", "-uz", "-live", "-free", "-away", "-nobear", "-mail", "-apple"].reduce(name) { $0.replacingOccurrences(of: $1, with: "") }
+        let base = ["-dark", "-uz", "-live", "-free", "-away", "-nobear", "-noplan", "-mail", "-apple"].reduce(name) { $0.replacingOccurrences(of: $1, with: "") }
         Group {
             switch base {
             case "login": NavigationStack { LoginScreen() }
@@ -85,6 +85,14 @@ enum Shots {
                     }
                 }
                 store.week = week
+            }
+            if noplan {
+                // Плана на сервере ещё нет: ни недели, ни отчёта, пакет не выбран.
+                var empty = Store.defaultSettings
+                empty.packSlug = ""
+                store.settings = empty
+                store.week = nil; store.report = nil
+                store.planMissing = true
             }
         }
     }
