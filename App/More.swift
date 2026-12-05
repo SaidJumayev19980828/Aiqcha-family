@@ -213,6 +213,11 @@ struct SettingsScreen: View {
                 BearAvatar(size: 56)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(store.nickname.isEmpty ? L("Мишка", "Ayiqcha") : L("Мишка \(possessive(store.nickname))", "\(store.nickname)ning Ayiqchasi")).font(.golos(17, .bold)).foregroundStyle(Ink.ink)
+                    // Начало номера Мишки: то же показывает устройство ребёнка — так видно, что это один и тот же Мишка.
+                    if store.registered && !store.demo {
+                        Text("ID " + String(store.bearId.prefix(8))).font(.golos(12)).monospacedDigit().foregroundStyle(Ink.muted)
+                            .textSelection(.enabled)
+                    }
                     Text(deviceLine).font(.golos(13)).foregroundStyle(Ink.muted)
                 }
                 Spacer()

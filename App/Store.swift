@@ -142,7 +142,20 @@ final class Store: ObservableObject {
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
 
+    /// Регистрация, которая идёт сейчас: двойное нажатие не должно создать вторую семью.
+    private var registering: Task<Void, Never>?
+
+    /// Новая семья на сервере — только если в телефоне её ещё нет. Есть прежняя (до выхода) — берём её.
     func register(nickname: String, birthYear: Int?) async {
+        if let running = registering { await running.value; return }
+        if registered { return }
+        if restorePrevious(anyAccount: token == nil) { await load(); return }
+        let task = Task { await self.createFamily(nickname: nickname, birthYear: birthYear); self.registering = nil }
+        registering = task
+        await task.value
+    }
+
+    private func createFamily(nickname: String, birthYear: Int?) async {
         busy = true; defer { busy = false }
         do {
             let made = try await api.createFamily(nickname: nickname, birthYear: birthYear, lang: lang)
@@ -150,6 +163,7 @@ final class Store: ObservableObject {
             bearId = made.bearId
             familyId = made.familyId; childId = made.childId
             langPending = false
+            Self.saved.removeObject(forKey: "previousFamily")
             await claimFamily()
             message = nil
             await load()
@@ -222,8 +236,8 @@ final class Store: ObservableObject {
             if langPending { await pushLang() }
             lastLoaded = .now
         } catch APIError.server(401) where token != nil {
-            // Сервер требует вход, а наш ключ больше не действует.
-            signOutHere()
+            // Сервер требует вход, а наш ключ больше не действует. Семья остаётся в телефоне: войдёт тот же родитель.
+            signOutHere(keepFamily: true)
             loginMessage = L("Вход устарел. Войдите ещё раз.", "Kirish muddati tugadi. Qaytadan kiring.")
         } catch {
             if !quiet || week == nil { Demo.fill(self) }
@@ -301,10 +315,9 @@ final class Store: ObservableObject {
         do {
             let session = try await api.me()
             adopt(session, via: provider, email: "")
-            // Семья в телефоне есть, а за родителем на сервере не записана (в прошлый раз не было связи) — записываем.
-            if !familyId.isEmpty && !session.families.contains(where: { $0.familyId == familyId }) { await claimFamily() }
+            await claimIfMissing(session)
         } catch AuthError.expired {
-            signOutHere()
+            signOutHere(keepFamily: true)
             loginMessage = L("Вход устарел. Войдите ещё раз.", "Kirish muddati tugadi. Qaytadan kiring.")
         } catch {}
     }
@@ -349,7 +362,9 @@ final class Store: ObservableObject {
     func emailVerify(_ email: String, code: String) async -> CodeResult {
         if loginMode == .legacy { legacySignIn("email", email: email); return .ok }
         do {
-            adopt(try await api.emailVerify(email: email, code: code, familyId: familyId), via: "email", email: email)
+            let session = try await api.emailVerify(email: email, code: code, familyId: familyId)
+            adopt(session, via: "email", email: email)
+            await claimIfMissing(session)
             await load()
             return .ok
         } catch AuthError.wrongCode {
@@ -369,7 +384,9 @@ final class Store: ObservableObject {
         if loginMode == .legacy { legacySignIn("apple"); return }
         do {
             let identity = try await AppleSignIn().identityToken()
-            adopt(try await api.apple(identityToken: identity, familyId: familyId), via: "apple", email: "")
+            let session = try await api.apple(identityToken: identity, familyId: familyId)
+            adopt(session, via: "apple", email: "")
+            await claimIfMissing(session)
             await load()
         } catch AppleSignIn.Failure.cancelled {
             // Родитель сам закрыл окно — говорить не о чем.
@@ -389,8 +406,15 @@ final class Store: ObservableObject {
         try? await api.claimFamily(familyId)
     }
 
-    /// Сервер узнал родителя: запоминаем ключ входа и берём его семью — ту, что уже в телефоне, или первую.
-    /// Если семьи у него ещё нет, дальше идёт знакомство, как обычно.
+    /// Семья в телефоне есть, а за родителем на сервере не записана (в прошлый раз не было связи) — записываем.
+    private func claimIfMissing(_ session: Session) async {
+        if !familyId.isEmpty && !session.families.contains(where: { $0.familyId == familyId }) { await claimFamily() }
+    }
+
+    /// Сервер узнал родителя: запоминаем ключ входа и берём семью. Семья, которая уже есть в телефоне, главнее:
+    /// к ней привязано устройство ребёнка, и её мы не меняем на другую (сервер мог ещё не записать её за родителем —
+    /// тогда её допишет claimIfMissing). Семьи в телефоне нет — берём прежнюю этого же родителя (до «Выйти»),
+    /// а если и её нет — первую семью родителя на сервере. Нет ничего — дальше идёт знакомство, как обычно.
     private func adopt(_ session: Session, via: String, email: String) {
         if let fresh = session.token, !fresh.isEmpty {
             token = fresh
@@ -399,8 +423,13 @@ final class Store: ObservableObject {
         accountId = session.accountId
         provider = via
         if !email.isEmpty { self.email = email }
+        if !registered { _ = restorePrevious(anyAccount: false) }
         let families = session.families.filter { !$0.children.isEmpty }
-        if let family = families.first(where: { $0.familyId == familyId }) ?? families.first {
+        // Своя семья — по номеру семьи или по Мишке (у телефонов старых версий номера семьи нет).
+        let mine = families.first { f in f.familyId == familyId || (registered && f.children.contains { $0.bearId == bearId }) }
+        if registered && mine == nil {
+            onboarded = true
+        } else if let family = mine ?? families.first {
             let child = family.children.first { $0.bearId == bearId } ?? family.children[0]
             if child.bearId != bearId {
                 // Другой Мишка, чем был в телефоне: прежние данные и пример убираем, имя и язык берём с сервера.
@@ -427,11 +456,36 @@ final class Store: ObservableObject {
         signOutHere()
     }
 
-    private func signOutHere() {
+    /// keepFamily — вход просто устарел: семья и Мишка остаются в телефоне, войдёт тот же родитель.
+    /// «Выйти» данные семьи с экранов стирает, но запоминает, какая это была семья: если на этом телефоне снова
+    /// войдёт тот же родитель (или вход без сервера), берём её же, а не создаём вторую с тем же ребёнком.
+    private func signOutHere(keepFamily: Bool = false) {
+        if !keepFamily && registered {
+            Self.saved.set(["accountId": accountId, "familyId": familyId, "childId": childId, "bearId": bearId,
+                            "nickname": nickname, "deviceName": deviceName], forKey: "previousFamily")
+        }
         token = nil
         Keychain.delete("token")
         accountId = ""
-        forget(); signedIn = false; provider = ""; email = ""; chat = []
+        if !keepFamily { forget() }
+        signedIn = false; provider = ""; email = ""; chat = []
+    }
+
+    /// Вернуть семью, которая была в телефоне до «Выйти». anyAccount — без проверки родителя (вход без сервера);
+    /// иначе только если это семья того же родителя или семья, созданная ещё без входа.
+    @discardableResult
+    private func restorePrevious(anyAccount: Bool) -> Bool {
+        guard !registered, let prev = Self.saved.dictionary(forKey: "previousFamily") as? [String: String],
+              let bear = prev["bearId"], !bear.isEmpty else { return false }
+        let owner = prev["accountId"] ?? ""
+        guard anyAccount || owner.isEmpty || owner == accountId else { return false }
+        familyId = prev["familyId"] ?? ""; childId = prev["childId"] ?? ""
+        if let name = prev["nickname"], !name.isEmpty { nickname = name }
+        deviceName = prev["deviceName"] ?? ""
+        bearId = bear
+        onboarded = true
+        Self.saved.removeObject(forKey: "previousFamily")
+        return true
     }
 
     // MARK: Временный вход без сервера
@@ -441,6 +495,8 @@ final class Store: ObservableObject {
     func legacySignIn(_ via: String, email: String = "") {
         provider = via
         if !email.isEmpty { self.email = email }
+        // Без сервера входа родителя не проверить: семья, что была в телефоне до «Выйти», возвращается как есть.
+        if restorePrevious(anyAccount: true) { Task { await load() } }
         signedIn = true
     }
 

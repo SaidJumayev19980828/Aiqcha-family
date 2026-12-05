@@ -59,6 +59,8 @@ enum Shots {
             store.loginMode = mail || apple ? .server(AuthProviders(email: true, apple: apple, google: false, telegram: false)) : .legacy
             guard !["login", "email", "code"].contains(base) else { return }
             store.nickname = "Амир"
+            // Номер Мишки виден в настройках только у настоящей семьи: для картинки — выдуманный.
+            store.bearId = live && base == "settings" ? "3f9c2a71-0b5e-4d1a-9c77-2e8f5d6a1b40" : ""
             store.signedIn = true
             store.provider = "google"
             store.deviceName = nobear ? "" : "iPad"
