@@ -302,6 +302,11 @@ struct API {
         _ = try await request("POST", "/bears/\(bear)/control/start-now")
     }
 
+    /// «Ещё одно занятие сегодня»: сервер добавляет занятие сверх плана дня.
+    func extraSession(bear: String) async throws {
+        _ = try await request("POST", "/bears/\(bear)/plan/extra-session")
+    }
+
     /// Демо или занятия по плану.
     func access(bear: String) async throws -> BearAccess { try await get("/bears/\(bear)/access") }
 

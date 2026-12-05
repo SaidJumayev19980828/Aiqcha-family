@@ -750,6 +750,21 @@ final class Store: ObservableObject {
         }
     }
 
+    /// «Ещё одно занятие сегодня»: сервер добавляет занятие, Мишка сразу его начинает, план обновляется.
+    func extraSession() async -> StartResult {
+        guard registered, !demo else { return .example }
+        do {
+            try await api.extraSession(bear: bearId)
+            try await api.startNow(bear: bearId)
+            await refresh()
+            return .started
+        } catch let e as APIError where e.oldServer {
+            return .oldServer
+        } catch {
+            return .failed
+        }
+    }
+
     enum EndResult { case example, sent, local, failed }
 
     /// «Закончить занятие». Отправляем сразу и один раз: запоздавшая команда оборвала бы уже другое занятие.

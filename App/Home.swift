@@ -553,7 +553,14 @@ struct StartNowBlock: View {
                 }
             }
         case .done:
-            line(L("На сегодня занятия пройдены", "Bugungi mashg‘ulotlar o‘tildi"))
+            VStack(alignment: .leading, spacing: 10) {
+                line(L("На сегодня занятия пройдены", "Bugungi mashg‘ulotlar o‘tildi"))
+                InkButton(title: sending ? L("Отправляем…", "Yuborilmoqda…") : L("Ещё одно занятие", "Yana bitta mashg‘ulot"), enabled: !sending) { start(extra: true) }
+                if let result {
+                    Text(result.text).font(.golos(14, .medium)).foregroundStyle(result.ok ? Ink.ink : Ink.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
         case .dayOff:
             line(L("Сегодня выходной — можно изменить дни в «Плане»", "Bugun dam olish kuni — kunlarni «Reja»da o‘zgartirish mumkin"))
         case nil:
@@ -565,10 +572,10 @@ struct StartNowBlock: View {
         Text(text).font(.golos(15)).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
     }
 
-    private func start() {
+    private func start(extra: Bool = false) {
         sending = true; result = nil
         Task {
-            let answer = await store.startNow()
+            let answer = extra ? await store.extraSession() : await store.startNow()
             sending = false
             switch answer {
             case .started:
