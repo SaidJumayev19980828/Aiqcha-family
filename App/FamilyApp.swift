@@ -19,6 +19,7 @@ struct FamilyApp: App {
 /// -free — у Мишки демо, занятий по плану ещё не было; -away — Мишка привязан, но не на связи;
 /// -nobear — устройство ребёнка ещё не подключено; -noplan — плана на сервере ещё нет (выбрать пакет). Экран входа: login — прежний, без сервера входа;
 /// login-mail — сервер включил только почту; login-apple — почту и Apple; code — ввод кода из письма.
+/// lock — замок с PIN (кнопка Face ID показана и без Face ID в симуляторе); pinnew — придумать PIN; pinchange — сменить.
 @MainActor
 enum Shots {
     static var requested: String? {
@@ -51,6 +52,9 @@ enum Shots {
             case "packdetail": NavigationStack { PackDetail(slug: "numbers") }
             case "packsoon": NavigationStack { PackDetail(slug: "colors") }
             case "settings": NavigationStack { SettingsScreen() }
+            case "lock": PinLockScreen(previewBiometry: .faceID)
+            case "pinnew": PinSetupScreen()
+            case "pinchange": NavigationStack { PinSetupScreen(change: true) }
             default: MainTabs(tab: .today)
             }
         }
@@ -64,6 +68,8 @@ enum Shots {
             // Номер Мишки виден в настройках только у настоящей семьи: для картинки — выдуманный.
             store.bearId = live && base == "settings" ? "3f9c2a71-0b5e-4d1a-9c77-2e8f5d6a1b40" : ""
             store.signedIn = true
+            // PIN задан: в настройках видна строка «Сменить PIN-код». Сам PIN для картинок не нужен.
+            store.hasPin = true
             store.provider = "google"
             store.deviceName = nobear ? "" : "iPad"
             store.deviceOnline = !nobear && !away

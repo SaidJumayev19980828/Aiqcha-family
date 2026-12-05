@@ -19,6 +19,7 @@ targets:
         UILaunchScreen: {}
         UIAppFonts: [GolosText-Regular.ttf, GolosText-Medium.ttf, GolosText-SemiBold.ttf, GolosText-Bold.ttf, GolosText-ExtraBold.ttf]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        NSFaceIDUsageDescription: Face ID нужен, чтобы открывать приложение без ввода PIN-кода.
         NSLocalNetworkUsageDescription: Приложение связывается с сервером AiQcha в вашей домашней сети.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true

@@ -1,13 +1,20 @@
 import SwiftUI
 
-/// Вход → знакомство → основное приложение с пятью вкладками.
+/// Вход → PIN-код → знакомство → основное приложение с пятью вкладками.
+/// Поверх всего — замок (PIN после 15 минут вне приложения) и шторка для переключателя приложений.
 struct RootView: View {
     @EnvironmentObject var store: Store
     @Environment(\.scenePhase) private var phase
+    /// Приложение не на виду: в переключателе приложений вместо данных — Мишка.
+    @State private var cover = false
+    /// Окно поверх приложения не получилось сделать: замок рисуется прямо здесь.
+    @State private var noWindow = false
     var body: some View {
         Group {
             if !store.signedIn {
                 NavigationStack { LoginScreen() }
+            } else if !store.hasPin {
+                PinSetupScreen()
             } else if !store.onboarded {
                 NavigationStack { IntroduceScreen() }
             } else {
@@ -15,11 +22,25 @@ struct RootView: View {
             }
         }
         .tint(Ink.ink)
+        // Данные под замком и шторкой не видны с первого кадра; сам замок — в окне поверх всего (LockWindow).
+        .overlay {
+            if store.locked && noWindow { PinLockScreen() }
+            else if store.locked || cover { PrivacyCover() }
+        }
         .task { await store.start() }
-        // Вернулись в приложение — данные с сервера могли измениться (ребёнок прошёл занятие).
+        .onAppear { syncLock() }
+        .onChange(of: store.locked) { _, _ in syncLock() }
         .onChange(of: phase) { _, now in
+            store.sceneChanged(now)
+            cover = now != .active
+            syncLock(cover: now != .active)
+            // Вернулись в приложение — данные с сервера могли измениться (ребёнок прошёл занятие).
             if now == .active { Task { await store.refresh() } }
         }
+    }
+
+    private func syncLock(cover: Bool? = nil) {
+        noWindow = !LockWindow.shared.update(store: store, cover: cover ?? self.cover)
     }
 }
 

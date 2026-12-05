@@ -320,6 +320,15 @@ struct SettingsScreen: View {
                 row(L("Вход", "Kirish")) { Text(providerName).font(.golos(15)).foregroundStyle(Ink.muted) }
                 if let access = accessLine { row(L("Подписка", "Obuna")) { Text(access).font(.golos(15)).foregroundStyle(Ink.muted) } }
                 if !store.email.isEmpty { row(L("Почта", "Pochta")) { Text(store.email).font(.golos(15)).foregroundStyle(Ink.muted) } }
+                if store.hasPin {
+                    NavigationLink { PinSetupScreen(change: true) } label: {
+                        row(L("Сменить PIN-код", "PIN-kodni almashtirish")) {
+                            Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.muted)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
                 VStack(alignment: .leading, spacing: 6) {
                     Text(L("Адрес сервера", "Server manzili")).font(.golos(16)).foregroundStyle(Ink.ink)
                     TextField("http://192.168.1.20:8080", text: $store.server)

@@ -42,6 +42,10 @@ final class Store: ObservableObject {
     @Published var loginMode = LoginMode.loading
     /// Короткая строка на экране входа: «вход устарел», «не получилось войти через Apple».
     @Published var loginMessage: String?
+    /// PIN приложения задан (хеш в связке ключей, см. App/Lock.swift). Нет — после входа просим придумать.
+    @Published var hasPin = PinVault.exists
+    /// На экране замок: просим PIN, данные под ним не видны.
+    @Published var locked = Store.lockedAtLaunch()
 
     /// Режим «Пусть Мишка решает»: ИИ сам меняет план и пишет итоги. По умолчанию выключен.
     @Published var aiMode = Store.saved.bool(forKey: "aiMode") { didSet { Self.saved.set(aiMode, forKey: "aiMode") } }
@@ -466,6 +470,8 @@ final class Store: ObservableObject {
     /// тогда её допишет claimIfMissing). Семьи в телефоне нет — берём прежнюю этого же родителя (до «Выйти»),
     /// а если и её нет — первую семью родителя на сервере. Нет ничего — дальше идёт знакомство, как обычно.
     private func adopt(_ session: Session, via: String, email: String) {
+        // Новый вход (не проверка при запуске): старый PIN, если остался в связке ключей, не годится — зададут новый.
+        if !signedIn { clearPin() }
         if let fresh = session.token, !fresh.isEmpty {
             token = fresh
             Keychain.save(fresh, as: "token")
@@ -506,6 +512,13 @@ final class Store: ObservableObject {
         signOutHere()
     }
 
+    /// «Забыли PIN?» на замке: выходим только в телефоне (семья запоминается, как при «Выйти»),
+    /// родитель входит снова по почте и придумывает новый PIN.
+    func forgotPin() {
+        signOutHere()
+        loginMessage = L("Войдите снова, чтобы задать новый PIN-код.", "Yangi PIN-kod o‘rnatish uchun qayta kiring.")
+    }
+
     /// keepFamily — вход просто устарел: семья и Мишка остаются в телефоне, войдёт тот же родитель.
     /// «Выйти» данные семьи с экранов стирает, но запоминает, какая это была семья: если на этом телефоне снова
     /// войдёт тот же родитель (или вход без сервера), берём её же, а не создаём вторую с тем же ребёнком.
@@ -519,6 +532,7 @@ final class Store: ObservableObject {
         accountId = ""
         if !keepFamily { forget() }
         signedIn = false; provider = ""; email = ""; chat = []
+        clearPin()
     }
 
     /// Вернуть семью, которая была в телефоне до «Выйти». anyAccount — без проверки родителя (вход без сервера);
@@ -543,6 +557,7 @@ final class Store: ObservableObject {
     // как было раньше. Когда сервер с входом будет работать всегда, это место и LoginMode.legacy нужно убрать.
 
     func legacySignIn(_ via: String, email: String = "") {
+        if !signedIn { clearPin() }
         provider = via
         if !email.isEmpty { self.email = email }
         // Без сервера входа родителя не проверить: семья, что была в телефоне до «Выйти», возвращается как есть.
