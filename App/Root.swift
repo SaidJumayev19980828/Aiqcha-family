@@ -3,6 +3,7 @@ import SwiftUI
 /// Вход → знакомство → основное приложение с пятью вкладками.
 struct RootView: View {
     @EnvironmentObject var store: Store
+    @Environment(\.scenePhase) private var phase
     var body: some View {
         Group {
             if !store.signedIn {
@@ -15,6 +16,10 @@ struct RootView: View {
         }
         .tint(Ink.ink)
         .task { await store.start() }
+        // Вернулись в приложение — данные с сервера могли измениться (ребёнок прошёл занятие).
+        .onChange(of: phase) { _, now in
+            if now == .active { Task { await store.refresh() } }
+        }
     }
 }
 

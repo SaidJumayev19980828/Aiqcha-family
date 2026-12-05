@@ -270,6 +270,11 @@ struct BackLink: View {
 /// Общая подложка экрана: светлый фон, прокрутка, отступы.
 struct Screen<Content: View>: View {
     var back: Bool = false
+    /// Экран с данными с сервера: потянуть вниз — загрузить свежие; они же загружаются,
+    /// когда экран открывается и когда родитель возвращается в приложение.
+    var refresh: Bool = false
+    /// Ещё и раз в минуту, пока экран открыт и приложение на виду. Загрузка при открытии — тоже.
+    var live: Bool = false
     @ViewBuilder var content: Content
     var body: some View {
         ScrollView {
@@ -279,6 +284,8 @@ struct Screen<Content: View>: View {
             }
             .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 32)
         }
+        .modifier(PullToRefresh(on: refresh))
+        .modifier(KeepFresh(on: refresh || live, every: live ? 60 : nil))
         .scrollIndicators(.hidden)
         // Полоса под часами и батареей: прокрученный текст не должен на них наезжать.
         .overlay(alignment: .top) {
@@ -289,5 +296,39 @@ struct Screen<Content: View>: View {
         }
         .background(Ink.paper.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+    }
+}
+
+/// Потянуть экран вниз — загрузить свежие данные с сервера.
+struct PullToRefresh: ViewModifier {
+    let on: Bool
+    @EnvironmentObject var store: Store
+    @ViewBuilder func body(content: Content) -> some View {
+        if on { content.refreshable { await store.refresh() } } else { content }
+    }
+}
+
+/// Свежие данные, пока экран открыт: сразу при открытии, при возвращении в приложение
+/// и, если задано, каждые `every` секунд, пока приложение на виду. Лишние загрузки отсекает сам Store.
+struct KeepFresh: ViewModifier {
+    let on: Bool
+    var every: Double?
+    @EnvironmentObject var store: Store
+    @Environment(\.scenePhase) private var phase
+    @ViewBuilder func body(content: Content) -> some View {
+        if on {
+            content.task(id: phase) {
+                guard phase == .active else { return }
+                await store.refresh()
+                guard let every else { return }
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: UInt64(every * 1_000_000_000))
+                    if Task.isCancelled { return }
+                    await store.refresh()
+                }
+            }
+        } else {
+            content
+        }
     }
 }

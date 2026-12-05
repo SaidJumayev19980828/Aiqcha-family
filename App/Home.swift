@@ -2,8 +2,8 @@ import SwiftUI
 
 extension Store {
     /// Сегодняшний день в плане недели: по дате, как её называет сервер; в примере дат нет — по дню недели (пн = 1).
-    var todayIndex: Int? {
-        guard let w = week else { return nil }
+    var todayIndex: Int? { week.flatMap { todayIndex(in: $0) } }
+    func todayIndex(in w: WeekView) -> Int? {
         let today = Store.isoDay(.now)
         if let i = w.days.firstIndex(where: { $0.date == today }) { return i }
         let wd = (Calendar.current.component(.weekday, from: .now) + 5) % 7 + 1
@@ -166,7 +166,7 @@ struct TodayScreen: View {
     }
 
     var body: some View {
-        Screen {
+        Screen(refresh: true, live: true) {
             HStack {
                 Text(dateLine).font(.golos(15)).foregroundStyle(Ink.muted)
                 Spacer()
@@ -217,7 +217,6 @@ struct TodayScreen: View {
                 tomorrowList(next)
             }
         }
-        .refreshable { await store.load() }
     }
 
     @ViewBuilder
@@ -266,7 +265,7 @@ struct PlanScreen: View {
     @EnvironmentObject var store: Store
 
     var body: some View {
-        Screen {
+        Screen(refresh: true) {
             Header(title: L("План", "Reja"))
             ExampleNote()
             AccessNote()
@@ -369,7 +368,6 @@ struct PlanScreen: View {
             .buttonStyle(.plain)
             .padding(.top, 22)
         }
-        .refreshable { await store.load() }
     }
 
     private func change(_ edit: (inout PlanSettings) -> Void) {
@@ -385,7 +383,7 @@ struct WeekScreen: View {
     @State private var picked: Int?
 
     var body: some View {
-        Screen(back: true) {
+        Screen(back: true, refresh: true) {
             Text(L("Неделя", "Hafta")).font(.golos(32, .heavy)).foregroundStyle(Ink.ink)
             ExampleNote().padding(.top, 2)
             if let week = store.week {
@@ -423,7 +421,6 @@ struct WeekScreen: View {
                 Text(L("Мишка собирает план…", "Ayiqcha reja tuzyapti…")).font(.golos(15)).foregroundStyle(Ink.muted).padding(.top, 20)
             }
         }
-        .refreshable { await store.load() }
     }
 }
 
@@ -573,7 +570,7 @@ struct ProgressScreen: View {
     var who: String { store.nickname.isEmpty ? L("ребёнок", "bola") : store.nickname }
 
     var body: some View {
-        Screen(back: pushed) {
+        Screen(back: pushed, refresh: true) {
             if pushed { Text(L("Прогресс", "Natijalar")).font(.golos(32, .heavy)).foregroundStyle(Ink.ink) } else { Header(title: L("Прогресс", "Natijalar")) }
             Text(L("Пакет «\(packName)»", "«\(packName)» paketi")).font(.golos(15)).foregroundStyle(Ink.muted)
             ExampleNote().padding(.top, 4)
@@ -631,7 +628,6 @@ struct ProgressScreen: View {
                 ForEach(back) { r in row(returningTitle(r), returningWhen(r)) }
             }
         }
-        .refreshable { await store.load() }
     }
 
     func streakLine(_ u: PlanReport.Unit) -> String {

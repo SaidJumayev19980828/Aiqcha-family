@@ -86,7 +86,14 @@ final class Store: ObservableObject {
     var colorScheme: ColorScheme? { appearance == "dark" ? .dark : appearance == "light" ? .light : nil }
 
     @Published var packs: [PackSummary] = []
-    @Published var settings = PlanSettings(packSlug: "numbers", nextPackSlug: nil, dailyMinutes: 30, sessionsPerDay: 2, days: [1, 2, 3, 4, 5, 6], startTimes: nil)
+    /// Каждое изменение родителя (не ответ сервера) отмечается: свежая загрузка тогда не затрёт его старым планом.
+    @Published var settings = PlanSettings(packSlug: "numbers", nextPackSlug: nil, dailyMinutes: 30, sessionsPerDay: 2, days: [1, 2, 3, 4, 5, 6], startTimes: nil) {
+        didSet { if !settingsFromServer { planEdits += 1 } }
+    }
+    private var settingsFromServer = false
+    /// Счётчик изменений плана родителем и сколько их ещё в пути: по ним видно, что загруженный план успел устареть.
+    private var planEdits = 0
+    private var planBusy = 0
     @Published var week: WeekView?
     @Published var report: PlanReport?
     /// Завтрашний день, когда он уже в следующей неделе (сегодня воскресенье).
@@ -95,6 +102,18 @@ final class Store: ObservableObject {
     @Published var demo = false
     @Published var busy = false
     @Published var message: String?
+
+    // Свежие данные. Сервер меняет их сам (ребёнок прошёл занятие, Мишка вышел на связь),
+    // поэтому приложение загружает их снова: при возвращении в приложение, при открытии вкладок и настроек,
+    // раз в минуту на «Сегодня» и в настройках, и когда родитель тянет экран вниз.
+    /// Загрузка, которая идёт сейчас: вторую одновременно не начинаем.
+    private var loading: Task<Void, Never>?
+    /// Когда данные последний раз пришли с сервера целиком.
+    private var lastLoaded: Date?
+    /// Первая загрузка после запуска закончилась: до неё тихо обновлять нечего.
+    private var started = false
+    /// Родитель сам открыл пример («Показать пример»): его не заменяем и в сеть за ним не ходим.
+    private var exampleChosen = false
 
     /// Адрес сервера по умолчанию — Мак дома. Пустой или «localhost» (с телефона он недостижим) заменяем на него.
     nonisolated static func homeServer(_ saved: String?) -> String {
@@ -141,50 +160,100 @@ final class Store: ObservableObject {
 
     /// Пример без сервера — только посмотреть экраны.
     func enterDemo() {
+        exampleChosen = true
         nickname = nickname.isEmpty ? "Амир" : nickname
         Demo.fill(self)
     }
 
     /// Всё, что показывают «Сегодня», «Неделя» и «Прогресс», приходит с сервера.
     /// Сервер не ответил или семьи на нём ещё нет — на экранах пример, и он подписан.
+    /// Загрузка по просьбе (запуск, вход, новый адрес сервера): идёт всегда, но после той, что уже в пути.
     func load() async {
+        exampleChosen = false
+        while let running = loading { await running.value }
+        await begin(quiet: false)
+    }
+
+    /// Тихое обновление: вернулись в приложение, открыли вкладку или настройки, прошла минута, потянули экран вниз.
+    /// Пока идёт загрузка — ждём её, а не начинаем вторую; данные пришли меньше 5 секунд назад — ничего не делаем.
+    /// В примере (семьи на сервере нет, родитель сам открыл пример, картинки для сборки) в сеть не ходим.
+    func refresh() async {
+        guard started, registered, !exampleChosen, Shots.requested == nil else { return }
+        if let running = loading { await running.value; return }
+        if let last = lastLoaded, Date.now.timeIntervalSince(last) < 5 { return }
+        await begin(quiet: true)
+    }
+
+    private func begin(quiet: Bool) async {
+        let task = Task {
+            await self.fetchAll(quiet: quiet)
+            self.loading = nil
+        }
+        loading = task
+        await task.value
+    }
+
+    /// quiet — обновление само по себе: без «занято» на кнопках, и если сервер не ответил,
+    /// на экране остаётся то, что уже было, а не пример.
+    private func fetchAll(quiet: Bool) async {
         guard registered else {
             if signedIn && onboarded && week == nil { Demo.fill(self) }
             return
         }
-        busy = true; defer { busy = false }
+        if !quiet { busy = true }
+        defer { if !quiet { busy = false } }
+        let edits = planEdits
         do {
-            packs = try await api.packs()
-            do { settings = try await api.settings(bear: bearId) }
-            catch APIError.notFound { settings = try await api.save(settings, bear: bearId) }
+            let freshPacks = try await api.packs()
+            let freshSettings: PlanSettings
+            do { freshSettings = try await api.settings(bear: bearId) }
+            catch APIError.notFound { freshSettings = try await api.save(settings, bear: bearId) }
             let freshWeek = try await api.week(bear: bearId)
             let freshReport = try await api.report(bear: bearId)
-            week = freshWeek; report = freshReport
+            let freshTomorrow = await tomorrowDay(in: freshWeek)
+            packs = freshPacks
+            // Пока шла загрузка, родитель поменял план: его изменение важнее, свежий план придёт вместе с ним.
+            if edits == planEdits && planBusy == 0 {
+                takeSettings(freshSettings)
+                week = freshWeek; report = freshReport; nextDay = freshTomorrow
+            }
             demo = false
-            await loadTomorrow()
             await refreshBear()
             if langPending { await pushLang() }
+            lastLoaded = .now
         } catch APIError.server(401) where token != nil {
             // Сервер требует вход, а наш ключ больше не действует.
             signOutHere()
             loginMessage = L("Вход устарел. Войдите ещё раз.", "Kirish muddati tugadi. Qaytadan kiring.")
         } catch {
-            Demo.fill(self)
+            if !quiet || week == nil { Demo.fill(self) }
         }
     }
 
+    /// Ответ сервера о настройках: это не изменение родителя.
+    private func takeSettings(_ fresh: PlanSettings) {
+        settingsFromServer = true
+        settings = fresh
+        settingsFromServer = false
+    }
+
     /// В воскресенье «завтра» — уже следующая неделя: её первый день спрашиваем отдельно.
+    private func tomorrowDay(in w: WeekView) async -> WeekView.Day? {
+        guard let i = todayIndex(in: w), i == w.days.count - 1,
+              let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: .now) else { return nil }
+        return try? await api.week(bear: bearId, from: Store.isoDay(tomorrow)).days.first
+    }
+
     private func loadTomorrow() async {
-        nextDay = nil
-        guard let w = week, let i = todayIndex, i == w.days.count - 1,
-              let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: .now) else { return }
-        nextDay = try? await api.week(bear: bearId, from: Store.isoDay(tomorrow)).days.first
+        guard let w = week else { nextDay = nil; return }
+        nextDay = await tomorrowDay(in: w)
     }
 
     func saveSettings() async {
         if demo { return }
+        planBusy += 1; defer { planBusy -= 1 }
         do {
-            settings = try await api.save(settings, bear: bearId)
+            takeSettings(try await api.save(settings, bear: bearId))
             week = try await api.week(bear: bearId)
             report = try await api.report(bear: bearId)
             await loadTomorrow()
@@ -193,6 +262,7 @@ final class Store: ObservableObject {
 
     func edit(block: BlockView, _ action: String) async {
         if demo { Demo.edit(self, block: block, action); return }
+        planEdits += 1; planBusy += 1; defer { planBusy -= 1 }
         do {
             let changed = try await api.block(block.id, action)
             replace(changed)
@@ -213,6 +283,7 @@ final class Store: ObservableObject {
         bearId = ""; familyId = ""; childId = ""; langPending = false; langMessage = nil; week = nil; report = nil; nextDay = nil; demo = false; onboarded = false; deviceName = ""; deviceOnline = false
         volumeTask?.cancel(); volumeMoving = false
         confirmed = nil; controlLocal = false; controlMessage = nil; paused = false; access = nil
+        lastLoaded = nil; exampleChosen = false
     }
 
     // MARK: Вход
@@ -221,6 +292,7 @@ final class Store: ObservableObject {
     func start() async {
         await checkSession()
         await load()
+        started = true
     }
 
     /// Ключ входа ещё действует? Если сервер его не узнал — выходим на экран входа и говорим почему.
@@ -395,7 +467,8 @@ final class Store: ObservableObject {
     /// Спросить сервер, на каком устройстве живёт Мишка и на связи ли он.
     func refreshDevice() async {
         guard registered, !demo else { return }
-        if let found = try? await api.device(bear: bearId) { apply(found) }
+        // Ответ сервера заменяет то, что было: и «на связи», и «устройство отвязали» (nil).
+        do { apply(try await api.device(bear: bearId)) } catch {}
     }
 
     /// Отправить язык ребёнка на сервер. Семьи на сервере нет — язык уйдёт вместе с регистрацией.
@@ -446,7 +519,7 @@ final class Store: ObservableObject {
             let known = try await api.control(bear: bearId)
             controlLocal = false
             // Пока шёл запрос, родитель что-то поменял: этот ответ уже устарел, свежий придёт на само изменение.
-            if edits == controlEdits && controlBusy == 0 {
+            if edits == controlEdits && controlBusy == 0 && !volumeMoving {
                 confirmed = known
                 settle()
             }

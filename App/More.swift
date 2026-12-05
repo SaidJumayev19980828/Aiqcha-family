@@ -205,7 +205,7 @@ struct SettingsScreen: View {
     private let sleepTimes = ["19:30", "20:00", "20:30", "21:00", "21:30"]
 
     var body: some View {
-        Screen(back: true) {
+        Screen(back: true, live: true) {
             Text(L("Настройки", "Sozlamalar")).font(.golos(32, .heavy)).foregroundStyle(Ink.ink)
 
             // Мишка
@@ -332,7 +332,6 @@ struct SettingsScreen: View {
                     .font(.golos(12)).foregroundStyle(Ink.muted).padding(.top, 14)
             }
         }
-        .task { await store.refreshBear() }
         .alert(endTitle, isPresented: $endShown) { Button(L("Хорошо", "Yaxshi"), role: .cancel) {} } message: {
             Text(endText)
         }
