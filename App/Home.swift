@@ -324,12 +324,12 @@ struct PlanScreen: View {
                 Text(L("Сменить пакет", "Paketni almashtirish")).font(.golos(15, .semibold)).foregroundStyle(Ink.blue).frame(minHeight: 40)
             }
 
-            SectionTitle(text: L("Сколько в день", "Kuniga qancha")).padding(.top, -6)
-            Chips(items: [15, 30, 45].map { ($0, L("\($0) мин", "\($0) daq")) }, selected: store.settings.dailyMinutes) { m in
-                change { $0.dailyMinutes = m }
+            SectionTitle(text: L("Длительность занятия", "Mashg‘ulot davomiyligi")).padding(.top, -6)
+            Chips(items: [15, 30, 45].map { ($0, L("\($0) мин", "\($0) daq")) }, selected: store.settings.sessionMinutes) { m in
+                change { $0.sessionMinutes = m }
             }
 
-            SectionTitle(text: L("Занятий в день", "Kuniga mashg‘ulotlar"), trailing: L("по \(store.sessionMinutes) минут", "\(store.sessionMinutes) daqiqadan"))
+            SectionTitle(text: L("Занятий в день", "Kuniga mashg‘ulotlar"), trailing: L("Всего в день: \(store.settings.dailyMinutes) мин", "Kuniga jami: \(store.settings.dailyMinutes) daq"))
             Chips(items: [(1, L("одно", "bitta")), (2, L("два", "ikkita")), (3, L("три", "uchta"))], selected: store.settings.sessionsPerDay) { n in
                 change { $0.sessionsPerDay = n; $0.startTimes = nil }
             }
@@ -510,8 +510,8 @@ struct PlanSetupCard: View {
                 Spacer(minLength: 0)
                 Picture(name: "bear_head").scaledToFit().frame(width: 72).accessibilityHidden(true)
             }
-            Text(L("План соберётся сам: \(d.dailyMinutes) минут в день, \(d.sessionsPerDay) занятия, с понедельника по субботу. Поменять можно потом в «Плане».",
-                   "Reja o‘zi tuziladi: kuniga \(d.dailyMinutes) daqiqa, \(d.sessionsPerDay) ta mashg‘ulot, dushanbadan shanbagacha. Keyin «Reja»da o‘zgartirish mumkin."))
+            Text(L("План соберётся сам: \(d.sessionsPerDay) занятия в день по \(d.sessionMinutes) минут, с понедельника по субботу. Поменять можно потом в «Плане».",
+                   "Reja o‘zi tuziladi: kuniga \(d.sessionsPerDay) ta mashg‘ulot, har biri \(d.sessionMinutes) daqiqadan, dushanbadan shanbagacha. Keyin «Reja»da o‘zgartirish mumkin."))
                 .font(.golos(14)).foregroundStyle(Ink.ink).lineSpacing(2).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
             NavigationLink { PacksCatalog(pushed: true) } label: {
                 Text(L("Выбрать пакет", "Paketni tanlash")).font(.golos(16, .semibold)).foregroundStyle(Ink.paper)

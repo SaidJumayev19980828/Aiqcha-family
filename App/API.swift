@@ -31,22 +31,47 @@ struct PackUnit: Codable, Identifiable {
 struct PlanSettings: Codable {
     var packSlug: String
     var nextPackSlug: String?
-    var dailyMinutes: Int
+    /// Длина одного занятия: 15, 30 или 45 минут.
+    var sessionMinutes: Int
     var sessionsPerDay: Int
     var days: [Int]
     var startTimes: [String]?
+
+    /// Всего минут за день — все занятия вместе.
+    var dailyMinutes: Int { sessionMinutes * sessionsPerDay }
 }
 
 extension PlanSettings {
+    enum CodingKeys: String, CodingKey { case packSlug, nextPackSlug, sessionMinutes, dailyMinutes, sessionsPerDay, days, startTimes }
+
     /// Пакет может не прийти (план без пакета): тогда пустая строка — «пакет ещё не выбран».
+    /// Старый сервер присылает только dailyMinutes (минуты на весь день) — тогда длина занятия считается как раньше.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         packSlug = try c.decodeIfPresent(String.self, forKey: .packSlug) ?? ""
         nextPackSlug = try c.decodeIfPresent(String.self, forKey: .nextPackSlug)
-        dailyMinutes = try c.decode(Int.self, forKey: .dailyMinutes)
         sessionsPerDay = try c.decode(Int.self, forKey: .sessionsPerDay)
+        if let minutes = try c.decodeIfPresent(Int.self, forKey: .sessionMinutes) {
+            sessionMinutes = minutes
+        } else {
+            let daily = try c.decode(Int.self, forKey: .dailyMinutes)
+            let split = max(15, daily / max(1, sessionsPerDay))
+            sessionMinutes = min(45, Int((Double(split) / 15).rounded()) * 15)
+        }
         days = try c.decode([Int].self, forKey: .days)
         startTimes = try c.decodeIfPresent([String].self, forKey: .startTimes)
+    }
+
+    /// Шлём sessionMinutes; dailyMinutes — для сервера, который ещё не знает sessionMinutes (новый его не читает).
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(packSlug, forKey: .packSlug)
+        try c.encodeIfPresent(nextPackSlug, forKey: .nextPackSlug)
+        try c.encode(sessionMinutes, forKey: .sessionMinutes)
+        try c.encode(dailyMinutes, forKey: .dailyMinutes)
+        try c.encode(sessionsPerDay, forKey: .sessionsPerDay)
+        try c.encode(days, forKey: .days)
+        try c.encodeIfPresent(startTimes, forKey: .startTimes)
     }
 }
 

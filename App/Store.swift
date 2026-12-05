@@ -125,8 +125,8 @@ final class Store: ObservableObject {
         await saveSettings()
     }
     /// Каждое изменение родителя (не ответ сервера) отмечается: свежая загрузка тогда не затрёт его старым планом.
-    /// План по умолчанию: 30 минут в день, 2 занятия, с понедельника по субботу.
-    static let defaultSettings = PlanSettings(packSlug: "numbers", nextPackSlug: nil, dailyMinutes: 30, sessionsPerDay: 2, days: [1, 2, 3, 4, 5, 6], startTimes: nil)
+    /// План по умолчанию: 2 занятия в день по 15 минут, с понедельника по субботу.
+    static let defaultSettings = PlanSettings(packSlug: "numbers", nextPackSlug: nil, sessionMinutes: 15, sessionsPerDay: 2, days: [1, 2, 3, 4, 5, 6], startTimes: nil)
     @Published var settings = Store.defaultSettings {
         didSet { if !settingsFromServer { planEdits += 1 } }
     }
@@ -164,7 +164,7 @@ final class Store: ObservableObject {
 
     var api: API { API(base: server, token: token) }
     var registered: Bool { !bearId.isEmpty }
-    var sessionMinutes: Int { settings.dailyMinutes / max(1, settings.sessionsPerDay) }
+    var sessionMinutes: Int { settings.sessionMinutes }
 
     func title(_ ru: String, _ uz: String) -> String { lang == "uz" ? uz : ru }
 
